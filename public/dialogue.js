@@ -17,9 +17,9 @@ export function preferredName(text,invited=false){
   return name
 }
 export function dialogue(returning=false){
-  let invited=!returning, dayAsked=returning, quiet=false, greeted=false, changes=0, followUps=0, lang='de'
+  let invited=!returning, quiet=false, greeted=false, lang='de'
+  let previous='', lastThin=false
   const line=(de,en)=>({mode:'line',line:lang==='en'?en:de,save:false})
-  const day=()=>{dayAsked=true;return line('Wie war dein Tag bisher?','How’s your day been going?')}
   const silent=(save=false)=>({mode:'listen',save})
   return {
     get quiet(){return quiet},
@@ -27,7 +27,7 @@ export function dialogue(returning=false){
     get language(){return lang},
     open(name){
       if(!returning)return line('Hi, ich bin Mira. Wie darf ich dich nennen?','Hi, I’m Mira. What should I call you?')
-      return line(name?'Hi, '+name+'! Wie geht’s dir heute?':'Hi, schön, dich zu hören. Wie geht’s dir heute?','')
+      return {mode:'return',save:false,name}
     },
     hear(text){
       const s=plain(text)
@@ -44,26 +44,28 @@ export function dialogue(returning=false){
       }
       if((invited&&declineName.test(s))||/^(?:skip|pass|weiter|überspringen|next question)$/.test(s)&&invited){
         invited=false
-        return day()
+        return {mode:'invite',save:false}
       }
       if(change.test(s)||/^(?:skip|pass|weiter|überspringen|enough|i'd rather not)$/.test(s)){
-        invited=false;followUps=0
+        invited=false;previous='';lastThin=false
         if(/(?:keine fragen|stop asking|no (?:more )?questions)/.test(s))return silent()
         if(/(?:talk about|ask me about|lieber über|stattdessen über|reden wir über) (?!something else|was anderes|etwas anderes|that|this|it|das thema)\S+/.test(s)){
-          changes++
-          return {mode:'pivot',save:false}
+          return {mode:'chosen',save:false}
         }
-        if(changes++===0)return line('Klar. Worauf freust du dich gerade?','Sure. What are you looking forward to?')
-        if(changes===2)return line('Was möchtest du mir erzählen?','What would you like to talk about?')
-        return silent()
+        return {mode:'pivot',save:false}
       }
       if(hello.test(s)||sound.test(s)){
-        if(greeted && !dayAsked && !returning)return day()
         if(greeted)return silent()
         greeted=true
         return line('Hi! Ich höre dich.','Hi! I can hear you.')
       }
-      if(s==='ja genau'||s==='nein danke'||s==='no thanks'||s==='not really'||s==='not much'||s==='nicht wirklich'||s==='eigentlich nichts')return silent()
+      if(/^(?:ich weiß nicht|weiß nicht|keine ahnung|nichts|nothing|i don't know|not really|not much|nicht wirklich|eigentlich nichts|mehr gibt es dazu nicht|das war's dazu|that's about it|that's all about that)$/.test(s)){
+        invited=false
+        if(lastThin)return silent()
+        lastThin=true
+        return {mode:'pivot',save:false}
+      }
+      if(s==='ja genau'||s==='nein danke'||s==='no thanks')return silent()
       if(!s||filler.test(s)||/^(?:und|and|aber|because|weil|eigentlich|ich meine|i mean)$/.test(s))return silent()
       if(/^(?:wie (?:heißt du|ist dein name)|what(?:'s| is) your name|who are you|wer bist du)$/.test(s))
         return line('Ich bin Mira, die KI von Xenoxy.','I’m Mira, Xenoxy’s AI.')
@@ -71,19 +73,35 @@ export function dialogue(returning=false){
       const introduction=invited
       invited=false
       if(name && !/\b(?:und|and)\b/i.test(s) && !/[.!?]\s+\p{L}/u.test(text.trim())){
-        const greeting=!dayAsked&&introduction?line('Freut mich, '+name+'. Wie war dein Tag bisher?','Nice to meet you, '+name+'. How’s your day been going?'):line('Alles klar, '+name+'.','Okay, '+name+'.')
-        dayAsked=true
-        return {...greeting,save:true,name}
+        return {mode:introduction?'invite':'correctName',save:true,name}
       }
       if(/(?:\b(?:und dann|und|aber|weil|also dann|zum beispiel|weil ich|and|but|because|and then|for example)|\.\.\.|…)$/i.test(text.trim().replace(/[,.!?]$/,'')))return silent(true)
       if(/\?$/.test(text.trim())||/^(?:was |wie |warum |what |how |why |tell me |erzähl |frag mich |ask me )/.test(s))return {mode:'answer',save:true}
-      if(/^(?:gut|ganz gut|ganz okay|super|schön|ganz schön|ganz normal|okay soweit|good|great|pretty good|fine|not bad)$/.test(s)&&!followUps){
-        followUps++
-        return {...line('Was hat dir heute gefallen?','What did you enjoy today?'),save:true}
-      }
-      // Leave space after a follow-up. Never stack probes as the default.
-      const mode=followUps++%2===0?'explore':'reflect'
-      return {mode,save:true,...(name?{name}:{})}
+      const repeated=previous===s
+      previous=s
+      const thin=/^(?:gut|ganz gut|super|schön|ganz schön|ganz normal|okay soweit|good|great|pretty good|fine|not bad|same as usual|wie immer|nicht viel)$/.test(s)
+      const exhausted=repeated||(lastThin&&thin)
+      lastThin=thin
+      if(exhausted)return {mode:'pivot',save:false}
+      return {mode:thin?'invite':'explore',save:true,...(name?{name}:{})}
     }
   }
+}
+
+// A small approved packet, never the whole archive. Only distinctive literal
+// overlaps can suggest a lookup. A tie is left to the speaker/model.
+const commonplace=new Set(('heute gestern gerade immer wieder meine meiner meinen meinem diese dieser dieses einem einen etwas wollte möchte wichtig nicht wirklich schon eigentlich einmal haben hatte werden wurde einfach vielleicht sagen machen zusammen letzte letzten letztes today yesterday about where there things still really doing wanted important would could should again because going being their while after before').split(' '))
+export function hasRelevantSource(cards,text){
+  const words=t=>new Set((t.toLowerCase().normalize('NFC').match(/[\p{L}]{5,}/gu)||[]).filter(w=>!commonplace.has(w)))
+  const cue=words(text)
+  const matches=[]
+  for(const card of cards){
+    if(!['confirmed','correction'].includes(card.status)||['name','style','open','motive'].includes(card.kind))continue
+    const overlap=[...words(card.quote)].filter(w=>cue.has(w)&&w.length<=80)
+    if(overlap.length)matches.push({kind:card.kind,topic:overlap.sort((a,b)=>b.length-a.length)[0],score:overlap.length})
+  }
+  matches.sort((a,b)=>b.score-a.score)
+  if(!matches.length||matches[0].score===matches[1]?.score)return null
+  const {kind,topic}=matches[0]
+  return {kind,topic}
 }

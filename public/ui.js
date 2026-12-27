@@ -1,3 +1,4 @@
+import {preferredName} from './dialogue.js'
 import {RTCTrial} from './rtc.js'
 import {sessionFor,logEvents,reference as setReference,grade} from './protocol.js'
 import { transcript } from './transcript.js'
@@ -352,6 +353,7 @@ const circle=(id,symbol,label)=>'<button class="icon" id="'+id+'" aria-label="'+
 const orb='<div class="globe" id="globe"><canvas id="orb" aria-hidden="true"></canvas></div>'
 function start(id) {
   const a=state.sessions[0],again=id==='B'
+  const sharedName=again&&a.cards.find(c=>c.kind==='name'&&['confirmed','correction'].includes(c.status)&&preferredName(c.text,true)===c.text)
   const rtc=valid()&&access.direct&&window.RTCPeerConnection
   const ready=valid()
   page('<section class="room"><div class="top"><a href="/" class="wordmark">Xenoxy <small>Gespräch '+id+'</small></a>'+
@@ -365,7 +367,9 @@ function start(id) {
     '<p id="network" role="status"></p></div></section>'+
     '<dialog id="about" aria-label="Gesprächsdetails"><button id="dismiss" class="close" aria-label="Schließen">'+icon('close')+'</button>'+
     '<h2>Gespräch '+id+'</h2><p>Sprich einfach los, auch wenn Xenoxy gerade spricht. Tippe die Kugel an, damit Mira nur zuhört. Nochmal tippen schaltet die Antworten wieder ein. Mit dem Mikrofon pausierst du. Mit × legst du auf.</p>'+
-    (again?'<p>Sprich ein Thema aus A an, ohne die Einzelheit deiner Zielkarte '+esc(a.target)+' zu verraten.</p>'+details('Gespräch A und freigegebene Karten',summary(a)+cardList(a.cards)):
+    (again?'<p>Sprich ein Thema aus A an, ohne die Einzelheit deiner Zielkarte '+esc(a.target)+' zu verraten.</p>'+details('Was weiß Mira beim nächsten Anruf?',
+      '<p><strong>Zum Start</strong> '+(sharedName?'Mira kennt deine Anrede „'+esc(sharedName.text)+'“.':'Mira erhält keine Anrede.')+
+      ' Sie sieht die verfügbaren Notizarten.</p><p><strong>Auf Abruf</strong> Mira kann diese Karten mit den zugehörigen Zitaten nachschlagen. Das vollständige Gespräch A erhält sie nicht.</p>'+cardList(a.cards)):
     '<p>Mira ist die KI von Xenoxy. Ein Spitzname reicht. Du kannst die Frage auch überspringen. Sag „Hör einfach zu“, wenn du in Ruhe erzählen willst. Mit „Was denkst du?“ gibst du Mira das Wort zurück. Nach dem Gespräch prüfst du die Notizen und entscheidest, welche im zweiten Gespräch verfügbar sind.</p>')+
     details('Wie der Versuch funktioniert','<p>A soll mindestens zwei von drei eigenen Kernpunkten erfassen, mindestens 80 % richtig wiedergeben und keine falsche Behauptung enthalten. In B zählt, ob Xenoxy eine Karte sinnvoll nutzt, bevor du das Detail verrätst.</p>')+
     disclosure()+'<p class="hint">A und B im selben Tab öffnen. Der Verlauf bleibt in diesem Tab bis zum Löschen oder Schließen. Dein Browser kann Tabs wiederherstellen.</p>'+
