@@ -155,7 +155,7 @@ function finish(reason){
   pending=null
   if(!s.words.length){
     render()
-    error(reason+' Kein vollständiger Beitrag. Es wurde keine Dokumentation erstellt.')
+    error(s.ready ? reason+' Kein vollständiger Beitrag. Es wurde keine Dokumentation erstellt.' : reason)
     return
   }
   state.sessions.push(s)

@@ -55,7 +55,17 @@ fire('session.created',{session:{model}})
 const session=sent[0].session
 assert.equal(session.audio.input.turn_detection.silence_duration_ms,460)
 assert(!session.audio.input.format&&!JSON.stringify(session).includes(quote))
+// The initial WebRTC acknowledgement can describe only the SDP defaults.
+const initial={model,max_output_tokens:'inf',tools:[],audio:{input:{turn_detection:null}}}
+fire('session.updated',{session:initial})
+fire('session.updated',{session:{...session,tools:[]}})
+assert.equal(finish,0)
+assert.equal(tracks[0].enabled,false)
+assert.equal(sent.length,1)
+assert(!s.ready)
 fire('session.updated',{session})
+fire('session.updated',{session})
+assert.equal(sent.filter(m=>m.type==='response.create').length,1)
 assert(tracks[0].enabled)
 const create=id=>fire('response.created',{response:{id}})
 const done=(id,output=[])=>fire('response.done',{response:{id,status:'completed',output}})
@@ -89,6 +99,25 @@ say('u3','Korrektur, es war mein Bruder.')
 assert.equal(sent.at(-1).response.tool_choice,'none')
 trial.stop();trial.stop()
 assert(tracks[1].stopped&&closed&&finish===1)
+// Never enable the microphone or request an opener if only defaults arrive.
+const schedule=globalThis.setTimeout
+let expire
+globalThis.setTimeout=(fn,ms,...a)=>{
+  if(ms===15000)expire=fn
+  return schedule(fn,ms,...a)
+}
+const failed=new RTCTrial({render(){},observe(){},finish(reason){assert.match(reason,/Spracheinstellungen/);finish++}})
+await failed.start('',{study:'B',cards})
+globalThis.setTimeout=schedule
+const count=sent.length
+fire('session.created',{session:{model}})
+fire('session.updated',{session:initial})
+assert.equal(tracks[2].enabled,false)
+expire()
+fire('session.updated',{session})
+assert(tracks[2].stopped&&finish===2)
+assert.deepEqual(sent.slice(count).map(m=>m.type),['session.update'])
+console.log('PASS WebRTC initial defaults, incomplete, duplicate, timeout and late settings')
 console.log('PASS simulated WebRTC setup, interruption, quiet, resume, grounding, timing, correction, stop')
 const archive=Array.from({length:10000},(_,i)=>({...cards[0],id:'A'+i,text:'Ort'+i,quote:'Am Ort'+i}))
 const before=performance.now(),recall=prepareRecall(archive),build=performance.now()-before

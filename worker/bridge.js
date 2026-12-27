@@ -144,7 +144,11 @@ export function bridge(
   let deadlineTimer = study
     ? null
     : setTimeout(() => end('Trial time reached.'), limit)
-  const setupTimer = setTimeout(() => end('Connection timed out.'), 15000)
+  const setupTimer = setTimeout(() => end(
+    rtc && configured
+      ? 'Die Spracheinstellungen wurden nicht rechtzeitig bestätigt. Nutze „Andere Verbindung“.'
+      : 'Connection timed out.',
+  ), 15000)
   function end(reason = 'Session ended.') {
     if (closed) return
     closed = true
@@ -318,8 +322,13 @@ export function bridge(
         input?.turn_detection?.interrupt_response !== false ||
         input?.transcription?.model !== 'gpt-transcribe' ||
         e.session?.max_output_tokens !== 320
-      )
+      ) {
+        // WebRTC may acknowledge the SDP session defaults before our data-channel
+        // update. Leave setupTimer running and the microphone disabled until a
+        // complete acknowledgement arrives. A real error still ends immediately.
+        if (rtc) return
         return end('The provider did not confirm the requested voice settings.')
+      }
       clearTimeout(setupTimer)
       if (study) {
         deadline = Date.now() + limit
