@@ -8,6 +8,10 @@ Mira opens the first call with “Hi, ich bin Mira. Wie darf ich dich nennen?”
 
 [Turn selection](../public/dialogue.js) handles these signals before the voice model gets a chance to speak. On ordinary turns, ask one question whose answer might change what either person understands. Start broad when little is relevant. Go deeper as long as each answer offers new information and the person wants to continue. Move on when a question has been answered or a topic is exhausted. A repeated answer or two low-information replies can trigger a pivot. A further non-answer can lead to quiet. There is no alternating question counter.
 
+Treat curiosity as a sequence of questions across turns. Let the speaker finish each thought. When they describe something they want, find out what would be different for them. If a choice went another way, locate the moment it changed. What did they expect then? What else mattered? If the same thing comes easily elsewhere, compare those circumstances. Choose the most useful missing detail each time. Do not prescribe these as a script.
+
+A direct request to ask or go deeper can resume questions after listening. A direct request for perspective gets a brief observation and a chance to challenge it. Ordinary facts, corrections, microphone checks, safety, quiet and the closing turn have their own rules. Test both the actual voice and the instructions sent, because a model can combine several questions even with a short prompt.
+
 A large file can be irrelevant to the present topic. When someone mentions a person or activity from an approved note, look for a meaningful detail that is still open today. Ask about it without assuming it still matters. If the question would be equally good without the record, a successful tool call alone tells us little about the value of the memory.
 
 Explore a gap between intention and action only when the person has actually described one. For example, an invited reflection could sound like this.
@@ -48,6 +52,12 @@ The most consequential omission is **circumstance**. A closed swimming pool, a c
 3. Before reading the draft, give up to three reference points. These and the later feedback stay in the tab. Only fully correct, explicitly selected cards enter B. A target chosen for scoring is withheld from the voice model.
 4. B can read by kind and optional literal topic. Up to two matching cards return with a source and date. Unknown stays unknown. Check evidence before a challenge. Explicit correction disables future reads for the call. A user can retire superseded cards during review. A prior statement already heard by the model stays in that session. Starting a clean session is the stronger reset.
 5. The prototype holds two calls in the same tab. Export is plaintext. For long-term use, keep an append-only version history with explicit supersession and erasable source data. Rebuild dependent summaries after correction, withdrawal or deletion. Never count an unlogged day as failure. Durable retention and weekly summaries are outside this two-call trial.
+
+## Future experiment after note review
+
+No background analysis is scheduled. If the speaker opts in, run a separate review only after source-linked notes have been checked. Start with one repeated choice the speaker wants to understand. Ask whether personal desire, external pressure, conflicting aims, an expectation about the outcome or actual resources could explain the difference. Compare plausible alternatives against the same events. Include a counterexample or mark it unknown. Return at most one tentative question with dated evidence. Abstain when the evidence is thin.
+
+The person can inspect, reject or correct the idea before it can guide another call. Keep speculation outside factual memory. Rejecting a hypothesis retires it. Editing, withdrawing or deleting a source invalidates dependent proposals. Avoid diagnostic labels and a fixed psychological profile. Evaluate whether this produces a useful question beyond what the speaker’s own words already suggest.
 
 ## Speed and budget
 

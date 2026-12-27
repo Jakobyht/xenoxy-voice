@@ -102,6 +102,7 @@ export class RTCTrial {
     if(e.type==='hearing')this.update({status:'Listening to you'})
     if(e.type==='processing')this.update({status:'Checking your words'})
     if(e.type==='quietMode')return this.update({quiet:e.enabled})
+    if(e.type==='missedReply')this.update({status:'Missed reply'})
     if(e.type==='quiet')this.update({status:'Quiet'})
     if(e.type==='listening')this.update({status:'Listening'})
     if(e.type==='words')this.update({words:[...this.state.words,e.text]})

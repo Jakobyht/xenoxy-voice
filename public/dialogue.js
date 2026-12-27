@@ -6,6 +6,8 @@ const sound=/^(?:(?:hi|hallo|hey|hello|mira|ok|okay) )*(?:(?:can you hear me|are
 const change=/(?:lass uns (?:stattdessen |lieber )über|let's (?:instead )?talk about|ask me about|\b(?:leave|drop|skip|change|switch|move on from) (?:it|this|that|the)(?: (?:subject|topic|alone))?\b|\b(?:different|better|another|other|new) (?:question|topic|subject)|\b(?:move on|let's (?:talk about something else|move on)|don't (?:want to )?talk about (?:it|that)|stop asking|next question)\b|(?:lass(?:en wir)? (?:uns )?(?:das|dieses|dies|es|mal) (?:thema|sein|ruhen|gut sein|liegen|beiseite)|(?:anderes|neues|nächstes) thema|thema (?:wechseln|wechsel|beenden|ruhen lassen|sein lassen|gut sein lassen)|themenwechsel|(?:andere|bessere|nächste|eine andere) frage|frag (?:mich )?(?:lieber )?(?:etwas|was) anderes|(?:über )?(?:etwas|was) anderes (?:sprechen|reden)|(?:nicht|will nicht|möchte nicht) (?:mehr )?(?:darüber|drüber) (?:reden|sprechen)|darüber (?:will|möchte) ich nicht (?:reden|sprechen)|lass gut sein|hör auf (?:zu )?(?:fragen|bohren)))/
 const listen=/^(?:(?:bitte|okay|ok|please|no|nein) )*(?:hör (?:(?:mir|bitte|erst mal|erstmal|einfach|nur|mal) )*zu|lass mich (?:erst mal |einfach |bitte )?(?:ausreden|reden|erzählen|sprechen)|keine (?:weiteren )?fragen|(?:just )?listen(?: to me)?|let me (?:talk|speak|finish)|no (?:more )?questions|don't ask(?: me)?(?: any)?(?: questions)?)\b/
 const resume=/^(?:okay |ok |bitte |please )*(?:deine meinung|was (?:denkst|meinst) du(?: dazu)?|du (?:darfst|kannst) (?:jetzt |wieder )*(?:fragen|sprechen|antworten|reden)|frag mich was|weiter|what do you think(?: about (?:that|it))?|your turn|go ahead|you can (?:talk|speak|respond|ask)(?: now| again)?)$/
+// Direct invitations to ask are controls, even when transcribed with a question mark.
+const inviteQuestions=/^(?:(?:mira|bitte|okay|ok|jetzt|please|can you|could you|would you|kannst du|würdest du|du darfst|du kannst|ich möchte dass du|i want you to) )*(?:ask me(?:$| (?!about\b|another\b|a different\b))|keep asking|go deeper|dig deeper|frag(?:e)? (?:mich|weiter|nach)|frag tiefer|bohr nach|stell(?:e)? (?:mir )?(?!(?:eine )?(?:andere|nächste|bessere) frage)(?:\S+ ){0,5}fragen?\b|mir (?:\S+ ){0,4}fragen? (?:stellen|stellst)|mich (?:weiter )?fragen)/
 const declineName=/^(?:(?:danke|bitte|lieber|nein|no) )*(?:anonym|ohne namen|kein name|lieber nicht|nein|no|no name|anonymous|pass|skip|i'd rather not|.*(?:meinen namen|my name).*(?:nicht|sagen|teilen|private)|i (?:don't want to|won't) (?:share|give|say|tell).*name)$/
 const filler=/^(?:äh+m?|hm+|mhm+|uh+|um+|also|naja|nun ja|well|hmm+|so|ja|yeah|okay|ok|aha|ach so|genau|right|danke|thanks|nichts|nothing|keine ahnung|weiß nicht|ich weiß nicht|i don't know)$/
 export function preferredName(text,invited=false){
@@ -37,10 +39,18 @@ export function dialogue(returning=false){
         quiet=true
         return {...silent(),quiet:true}
       }
+      if(/^(?:please |bitte )?(?:stop asking|hör auf (?:zu )?(?:fragen|bohren)|frag mich (?:bitte )?(?:nichts|nicht weiter)|stell mir (?:bitte )?keine fragen|don't ask me anything)\b/.test(s)){
+        quiet=true
+        return {...silent(),quiet:true}
+      }
+      if(!change.test(s)&&inviteQuestions.test(s)&&!/(?:\bnicht\b|\bkeine?\b|\bnothing\b|\bdo not\b)/.test(s)){
+        invited=false;quiet=false;lastThin=false;previous=''
+        return {mode:'explore',save:false}
+      }
       if(quiet){
         if(!resume.test(s)&&!change.test(s))return {...silent(!hello.test(s)&&!sound.test(s)&&!filler.test(s)),quiet:true}
         quiet=false; invited=false
-        if(resume.test(s))return {mode:'reflect',save:false}
+        if(resume.test(s))return {mode:/^(?:.* )?(?:deine meinung|was (?:denkst|meinst) du(?: dazu)?|what do you think(?: about (?:that|it))?)$/.test(s)?'reflect':'explore',save:false}
       }
       if((invited&&declineName.test(s))||/^(?:skip|pass|weiter|überspringen|next question)$/.test(s)&&invited){
         invited=false
@@ -65,7 +75,12 @@ export function dialogue(returning=false){
         lastThin=true
         return {mode:'pivot',save:false}
       }
-      if(s==='ja genau'||s==='nein danke'||s==='no thanks')return silent()
+      if(s==='nein danke'||s==='no thanks')return silent()
+      if(/^(?:ja|ja genau|genau|nein|yes|no|exactly|yeah|right)$/.test(s)){
+        if(lastThin)return {mode:'pivot',save:false}
+        lastThin=true;invited=false
+        return {mode:'explore',save:false}
+      }
       if(!s||filler.test(s)||/^(?:und|and|aber|because|weil|eigentlich|ich meine|i mean)$/.test(s))return silent()
       if(/^(?:wie (?:heißt du|ist dein name)|what(?:'s| is) your name|who are you|wer bist du)$/.test(s))
         return line('Ich bin Mira, die KI von Xenoxy.','I’m Mira, Xenoxy’s AI.')
@@ -76,14 +91,14 @@ export function dialogue(returning=false){
         return {mode:introduction?'invite':'correctName',save:true,name}
       }
       if(/(?:\b(?:und dann|und|aber|weil|also dann|zum beispiel|weil ich|and|but|because|and then|for example)|\.\.\.|…)$/i.test(text.trim().replace(/[,.!?]$/,'')))return silent(true)
-      if(/\?$/.test(text.trim())||/^(?:was |wie |warum |what |how |why |tell me |erzähl |frag mich |ask me )/.test(s))return {mode:'answer',save:true}
+      if(/\?$/.test(text.trim())||/^(?:was (?:ist|soll|meinst|denkst|kann)|wie (?:ist|kann|soll|würdest)|warum (?:ist|soll|kann)|what (?:is|do|should|can)|how (?:can|do|should)|why (?:do|is|should)|tell me |erzähl mir )/.test(s))return {mode:'answer',save:true}
       const repeated=previous===s
       previous=s
       const thin=/^(?:gut|ganz gut|super|schön|ganz schön|ganz normal|okay soweit|good|great|pretty good|fine|not bad|same as usual|wie immer|nicht viel)$/.test(s)
       const exhausted=repeated||(lastThin&&thin)
       lastThin=thin
       if(exhausted)return {mode:'pivot',save:false}
-      return {mode:thin?'invite':'explore',save:true,...(name?{name}:{})}
+      return {mode:thin&&introduction?'invite':'explore',save:true,...(name?{name}:{})}
     }
   }
 }

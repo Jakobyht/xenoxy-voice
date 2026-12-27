@@ -256,6 +256,9 @@ export class VoiceTrial {
       case 'quietMode':
         this.update({quiet:e.enabled})
         break
+      case 'missedReply':
+        this.update({status:'Missed reply'})
+        break
       case 'quiet':
         this.update({status:'Quiet'})
         break

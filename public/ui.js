@@ -370,7 +370,7 @@ function start(id) {
     (again?'<p>Sprich ein Thema aus A an, ohne die Einzelheit deiner Zielkarte '+esc(a.target)+' zu verraten.</p>'+details('Was weiß Mira beim nächsten Anruf?',
       '<p><strong>Zum Start</strong> '+(sharedName?'Mira kennt deine Anrede „'+esc(sharedName.text)+'“.':'Mira erhält keine Anrede.')+
       ' Sie sieht die verfügbaren Notizarten.</p><p><strong>Auf Abruf</strong> Mira kann diese Karten mit den zugehörigen Zitaten nachschlagen. Das vollständige Gespräch A erhält sie nicht.</p>'+cardList(a.cards)):
-    '<p>Mira ist die KI von Xenoxy. Ein Spitzname reicht. Du kannst die Frage auch überspringen. Sag „Hör einfach zu“, wenn du in Ruhe erzählen willst. Mit „Was denkst du?“ gibst du Mira das Wort zurück. Nach dem Gespräch prüfst du die Notizen und entscheidest, welche im zweiten Gespräch verfügbar sind.</p>')+
+    '<p>Mira ist die KI von Xenoxy. Ein Spitzname reicht. Du kannst die Frage auch überspringen. Sag „Hör einfach zu“, wenn du in Ruhe erzählen willst. Sag „Frag weiter“, wenn Mira wieder Fragen stellen soll. Nach dem Gespräch prüfst du die Notizen und entscheidest, welche im zweiten Gespräch verfügbar sind.</p>')+
     details('Wie der Versuch funktioniert','<p>A soll mindestens zwei von drei eigenen Kernpunkten erfassen, mindestens 80 % richtig wiedergeben und keine falsche Behauptung enthalten. In B zählt, ob Xenoxy eine Karte sinnvoll nutzt, bevor du das Detail verrätst.</p>')+
     disclosure()+'<p class="hint">A und B im selben Tab öffnen. Der Verlauf bleibt in diesem Tab bis zum Löschen oder Schließen. Dein Browser kann Tabs wiederherstellen.</p>'+
     (rtc?details('Andere Verbindung','<p>Bei Verbindungsproblemen kann auch das Audio über den Mac laufen.</p>'+btn('backup','Über den Mac sprechen','')):'')+
@@ -428,6 +428,7 @@ function call(id,mode) {
     'Requesting microphone access':['Mikrofonfreigabe …','setup'],
     'Connecting via OpenRouter':['Verbinden …','setup'],
     Listening:['Ich höre zu','listening'],
+    'Missed reply':['Die Antwort ist ausgeblieben. Sag „Frag weiter“ oder sprich einfach weiter.','listening'],
     Quiet:['Ich höre zu. Sag „Was denkst du?“, wenn du bereit bist.','listening'],
     Thinking:['Einen Moment …','thinking'],
     'Listening to you':['Ich höre zu','hearing'],
