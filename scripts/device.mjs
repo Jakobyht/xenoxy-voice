@@ -17,8 +17,8 @@ const stdin=createInterface({input:process.stdin,terminal:false})
 console.log('Listening for private transport settings')
 const {siteAccess,link,duration=3600000,continuous=false}=JSON.parse((await stdin[Symbol.asyncIterator]().next()).value)
 stdin.close();process.stdin.pause()
-const source=readFileSync(new URL('../dist/server/index.js',import.meta.url),'utf8')+'\nexport {unsealPayload,sealPayload,bridge,MODEL,curate,priorFor,decode}'
-const {unsealPayload,sealPayload,bridge:wire,MODEL,curate,priorFor,decode}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
+const source=readFileSync(new URL('../dist/server/index.js',import.meta.url),'utf8')+'\nexport {unsealPayload,sealPayload,bridge,MODEL,curate,priorFor,prepareInquiry,authorizedInquiry,decode}'
+const {unsealPayload,sealPayload,bridge:wire,MODEL,curate,priorFor,prepareInquiry,authorizedInquiry,decode}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
 if(MODEL!=='gpt-realtime-2.1-mini')throw Error('Unexpected model')
 const provider=k=>connectOpenAI(WebSocket,k,MODEL)
 const bridge=(client,up,context,options)=>wire(client,up,context,{...options,direct})
@@ -34,7 +34,7 @@ async function post(m){
 }
 // Reserve a conservative amount per attempt for this paired process. Audio
 // stops separately on response usage. The API does not enforce this estimate.
-const remainingAttempts={voice:14,notes:15}
+const remainingAttempts={voice:14,notes:15,inquiry:15}
 const recent=[]
 function allow(category,max){
   if(remainingAttempts[category]<=0)throw Error('Trial budget')
@@ -47,7 +47,7 @@ function allow(category,max){
 let speaking=false
 async function perform({kind,data}){
   if(kind==='check')return {ok:data.sample==='Weekend'}
-  if(remaining()<=0||!['A','B'].includes(data.id))throw Error()
+  if(remaining()<=0||!/^[A-Z]$/.test(data.id))throw Error()
   const run={}
   if(kind==='webrtc'&&direct&&!speaking){
     allow('voice',8)
@@ -60,6 +60,11 @@ async function perform({kind,data}){
     try{
       return await startAudio({...data,post,remaining,connect:()=>openOnce(run,()=>provider(apiKey)),bridge,finish:()=>{speaking=false}})
     }catch{speaking=false;throw Error()}
+  }
+  if(kind==='inquiry'&&direct){
+    authorizedInquiry(data)
+    allow('inquiry',10)
+    return prepareInquiry(data,apiKey)
   }
   if(kind==='notes'&&data.afterCall===true&&data.words?.length&&data.words.length<100&&data.replies?.length<=12){
     allow('notes',10)

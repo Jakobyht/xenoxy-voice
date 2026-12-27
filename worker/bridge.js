@@ -153,6 +153,7 @@ export function bridge(
     rtc = false,
     extended = false,
     cards = [],
+    prepared = null,
     limit = extended ? 480000 : LIMIT_MS,
     study = false,
     observe = () => {},
@@ -257,6 +258,15 @@ export function bridge(
       const preferred=cards.find(c=>c.kind==='name'&&['confirmed','correction'].includes(c.status)&&preferredName(c.text,true)===c.text)
       if(preferred)ui('lookup',{name:'approved_greeting',kind:'name',ids:[preferred.id]})
       move=conversation.open(preferred?.text)
+      // Only a reviewed question and verified source IDs cross the call boundary.
+      // It is an opening, never evidence of a successful tool lookup.
+      if(usableInquiryQuestion(prepared?.question)&&Array.isArray(prepared.refs)&&
+         prepared.refs.length>0&&prepared.refs.length<=4&&prepared.refs.every(id=>
+           cards.some(c=>c.id===id&&['confirmed','correction'].includes(c.status)&&
+             ['choice','resource','constraint','want','clarification'].includes(c.kind)))){
+        move={mode:'line',line:(preferred?'Hi '+preferred.text+'. ':'')+prepared.question}
+        ui('lookup',{name:'approved_question',ids:prepared.refs})
+      }
     }
     const scripted=study && !follow && move?.mode==='line'
     if(!follow){

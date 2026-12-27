@@ -1,6 +1,7 @@
+import {inquiryEvidence,inquiryInput,inquiryResult,inquiryLenses,usableInquiryQuestion,preparedFor} from './inquiry.js'
 import {preferredName} from './dialogue.js'
 import {RTCTrial} from './rtc.js'
-import {sessionFor,logEvents,reference as setReference,grade} from './protocol.js'
+import {sessionFor,logEvents,reference as setReference,grade,reviewOnly} from './protocol.js'
 import { transcript } from './transcript.js'
 import { VoiceTrial } from './live.js'
 import {animateOrb} from './orb.js'
@@ -73,7 +74,11 @@ const local=fresh?'xenoxy.mira.v1':'xenoxy.call.v4', auth='xenoxy.hour.v1', chal
 let access, expiry, processing, emit, pending, stopAt, active=false
 live=true
 state={mode:'live',sessions:[]}
-const cardsFor=id=>id==='B'?state.sessions[0].cards:[]
+function previousFor(id){
+  const pos=state.sessions.findIndex(x=>x.id===id)
+  return pos<0?state.sessions.at(-1):state.sessions[pos-1]
+}
+const cardsFor=id=>id==='A'?[]:activeCards(previousFor(id))
 const save=()=>sessionStorage.setItem(local,JSON.stringify(state))
 const valid=()=>access?.ticket&&(access.continuous||Date.now()<access.expires)
 function disconnect(){
@@ -110,14 +115,128 @@ function connectPanel(){
   return '<p>Der Mac ist gerade nicht erreichbar.</p>'+btn('recheck','Verbindung erneut prüfen')+details('Alternative mit OpenRouter','<p>Verbinde OpenRouter einmal für beide Gespräche. Prüfe dort die vorgeschlagene Grenze von 1 US-Dollar und die Laufzeit von einer Stunde. Abgerechnet wird nach Nutzung. Die Verbindung allein startet keinen Anruf.</p>'+btn('link','OpenRouter verbinden')+'<p class="hint">Öffne diese Seite in Safari oder Chrome und bleibe für A und B in diesem Tab. Zum Ausprobieren ohne Konto gibt es die <a href="/probe-a">kostenlose Übung</a>.</p>')
 }
 function disclosure(){
-  return details('Kosten und Datenschutz','<p>'+trialPrice+' Die automatische Nachbereitung mit GPT-4.1 mini kostet für kurze Gespräche geschätzt unter 0,01 US-Dollar.</p><p>GPT-Realtime-2.1 mini verarbeitet Mikrofon-Audio und antwortet direkt mit seiner Stimme. GPT-Transcribe liefert Text für die Gesprächssteuerung und deine Notizen. In B kann das Sprachmodell freigegebene Karten nachschlagen. Nach dem Auflegen prüft das Textmodell das Transkript und in B die freigegebenen Karten.</p><p>Bei der Verbindung über den Mac werden kleine verschlüsselte Audiopakete bis zum Empfang zwischengespeichert und danach entfernt. Der Schlüssel für den Audiostream bleibt im Arbeitsspeicher. Es wird keine Aufnahme archiviert. Anbieter können Protokolle speichern. Nutze am Anfang erfundene Beispiele. Pro Gespräch sind maximal zwei Minuten vorgesehen. Für den direkten Zugang muss der Mac zur Einrichtung und Nachbereitung erreichbar sein.</p>')
+  return details('Kosten und Datenschutz','<p>'+trialPrice+' Die automatische Nachbereitung mit GPT-4.1 mini kostet für kurze Gespräche geschätzt unter 0,01 US-Dollar.</p><p>GPT-Realtime-2.1 mini verarbeitet Mikrofon-Audio und antwortet direkt mit seiner Stimme. GPT-Transcribe liefert Text für die Gesprächssteuerung und deine Notizen. In Folgegesprächen kann das Sprachmodell freigegebene Karten nachschlagen. Nach dem Auflegen prüft das Textmodell das Transkript und in Folgegesprächen die freigegebenen Karten.</p><p>'+analysisConsent+'</p><p>Bei der Verbindung über den Mac werden kleine verschlüsselte Audiopakete bis zum Empfang zwischengespeichert und danach entfernt. Der Schlüssel für den Audiostream bleibt im Arbeitsspeicher. Es wird keine Aufnahme archiviert. Anbieter können Protokolle speichern. Nutze am Anfang erfundene Beispiele. Pro Gespräch sind maximal zwei Minuten vorgesehen. Für den direkten Zugang muss der Mac zur Einrichtung und Nachbereitung erreichbar sein.</p>')
 }
+function activeCards(s){return s?.current||s?.cards||[]}
+function analysisRecords(s){
+  const retired=state.sessions.flatMap(p=>p.inquiry?.status==='rejected'?p.inquiry.refs||[]:[])
+  return inquiryEvidence(activeCards(s),retired)
+}
+function preparedOpening(s){
+  if(!s||s.phase!=='done')return null
+  return preparedFor(s.inquiry,analysisRecords(s))
+}
+const analysisConsent='GPT-5.4 mini darf nach der Prüfung freigegebene Notizen und Zitate bei OpenAI auswerten. Kein Audio, kein vollständiges Gespräch, keine Namenskarte. Namen können in Zitaten vorkommen. Geschätzt unter 0,02 USD pro Auswertung. Nur eine von dir bestätigte Frage geht an Mira.'
+function consentBox(){
+  return '<article class="consent">'+box('inquiryConsent','Eine Frage fürs nächste Gespräch vorbereiten')+'<p class="hint">'+analysisConsent+'</p></article>'
+}
+let inFlight=null
+function afterReview(s,enabled){
+  state.useInquiry=enabled
+  if(s.id!=='A'||s.target)history.replaceState(null,'',trialUrl('/b'))
+  // Never reuse a previous proposal after another conversation or a correction.
+  for(const old of state.sessions.slice(0,-1)){
+    if(old.inquiry&&old.inquiry.status!=='rejected')delete old.inquiry
+  }
+  save()
+  if(enabled)runInquiry(s)
+  else render()
+}
+async function runInquiry(s){
+  if(inFlight||s.phase!=='done'||s!==state.sessions.at(-1))return
+  const items=analysisRecords(s)
+  if(!inquiryInput(s.id,items)){
+    s.inquiry={status:'insufficient',local:true}
+    save();render();return
+  }
+  const task={s,abort:new AbortController()}
+  inFlight=task
+  s.inquiry={status:'pending'}
+  save();render()
+  try{
+    if(!access?.direct||!valid())throw Error('offline')
+    const result=await rpc('inquiry',{id:s.id,afterReview:true,consent:true,items},task.abort.signal)
+    if(inFlight!==task||s!==state.sessions.at(-1))return
+    if(JSON.stringify(analysisRecords(s))!==JSON.stringify(items))throw Error('changed')
+    if(!/^gpt-5\.4-mini(?:-\d{4}-\d\d-\d\d)?$/.test(result.model))throw Error('provider')
+    const checked=inquiryResult(inquiryInput(s.id,items),result)
+    s.inquiry={...checked,model:result.model,usage:result.usage,
+      ...(checked.question?{evidence:JSON.stringify(items)}:{})}
+  }catch{
+    if(inFlight===task)s.inquiry={status:'failed'}
+  }finally{
+    if(inFlight===task){
+      inFlight=null
+      if(s===state.sessions.at(-1)){save();render()}
+    }
+  }
+}
+function abandonInquiry(){
+  const job=inFlight
+  inFlight=null
+  job?.abort.abort()
+}
+function inquiryPanel(s){
+  const q=s.inquiry
+  const title=caption('Nach Gespräch '+s.id+' · Mikrofon aus')
+  const skip=btn('skipInquiry','Ohne vorbereitete Frage weiter','')
+  if(q.status==='pending'&&inFlight?.s===s){
+    page(title+'<h1>Was ist noch offen?</h1><p role="status">GPT-5.4 mini prüft die freigegebenen Aussagen und mögliche Gegenbeispiele …</p><p class="hint">Deine Notizen sind gesichert. Du kannst weitergehen. Ein bereits gestarteter Aufruf kann trotzdem Kosten verursachen.</p>'+skip)
+  }else if(['pending','failed'].includes(q.status)){
+    page(title+'<h1>Die Frage fehlt noch.</h1><p>Die Auswertung wurde unterbrochen oder war nicht verfügbar. Deine Notizen bleiben erhalten. Es gibt keinen automatischen zweiten Aufruf.</p>'+
+      (access?.direct?btn('retryInquiry','Erneut versuchen · kostenpflichtig'):btn('recheck','Mac erneut verbinden'))+skip)
+    on('retryInquiry',()=>runInquiry(s))
+    on('recheck',()=>location.reload())
+  }else if(q.status==='insufficient'){
+    page(title+'<h1>Das lassen wir offen.</h1><p>'+(q.local?'Es gibt keine neue, freigegebene Aussage für eine Auswertung. Es wurde kein weiterer Modellaufruf gestartet.':'Das Modell hat aus deinen Notizen keine ausreichend begründete Frage abgeleitet.')+'</p>'+skip)
+  }else{
+    const evidence=analysisRecords(s).filter(c=>q.refs.includes(c.id))
+    page('<section class="inquiry">'+title+'<h1>Womit soll Mira anknüpfen?</h1>'+
+      '<label for="nextQuestion">Vorschlag für den Einstieg</label><textarea rows="3" maxlength="155" id="nextQuestion">'+esc(q.question)+'</textarea>'+
+      '<p class="hint">Du kannst die Frage ändern. Mira bekommt die Frage und kann wie bisher freigegebene Notizen abrufen. Die Deutungen bleiben hier im Tab.</p>'+
+      (q.status==='hypothesis'?'<article>'+caption('Vermutung · '+inquiryLenses[q.lens])+'<p>'+esc(q.hypothesis)+'</p><h3>Eine andere Erklärung</h3><p>'+esc(q.alternative)+'</p><h3>Was dagegen sprechen würde</h3><p>'+esc(q.counterexample)+'</p></article>':
+        '<p>Für eine Vermutung gibt es zu wenig Anhaltspunkte. Mira kann offen nachfragen.</p>')+
+      details('Belege prüfen · '+evidence.length,evidence.map(c=>'<blockquote>'+esc(c.quote)+'</blockquote><small>'+esc(c.id+' · '+c.date)+'</small>').join(''))+
+      '<p class="hint">'+esc(q.model)+' · Das sind mögliche Erklärungen. Du entscheidest, was passt.</p>'+
+      btn('acceptQuestion','Frage für Mira freigeben')+skip+btn('rejectIdea','Vermutung und Frage verwerfen','danger')+
+      '<p class="hint">Beim Verwerfen werden diese Belege von weiteren Analysen ausgeschlossen. Für normale Rückfragen bleiben sie verfügbar, bis du sie zurückziehst.</p></section>')
+    on('acceptQuestion',()=>{
+      const question=$('nextQuestion').value.trim()
+      if(!usableInquiryQuestion(question))return error('Bitte eine kurze, offene Frage mit einem Fragezeichen eingeben, etwa mit „Was“ oder „Wie“.')
+      const approved={...q,status:'accepted',question}
+      if(!preparedFor(approved,analysisRecords(s)))return error('Die Belege haben sich geändert. Bitte ohne diese Frage fortfahren.')
+      s.inquiry=approved;save();render()
+    })
+    on('rejectIdea',()=>{s.inquiry={status:'rejected',refs:q.refs};save();render()})
+  }
+  on('skipInquiry',()=>{abandonInquiry();s.inquiry={status:'skipped'};save();render()})
+}
+function simpleReview(s){
+  const prior=cardsFor(s.id)
+  page(caption('Gespräch '+s.id+' · Mikrofon aus')+'<h1>Was darf bleiben?</h1><p>Markiere nur Aussagen, die genau stimmen. Mira kann die gewählten Notizen im nächsten Gespräch abrufen.</p>'+
+    log(s)+s.notes.map((n,i)=>'<article>'+caption(n.id+' · '+names[n.kind])+box('keep'+i,esc(n.text))+
+      '<blockquote>'+esc(n.quote)+'</blockquote>'+(n.replaces?'<p>Ersetzt '+esc(n.replaces)+' nach dem Zurückziehen.</p>':'')+'</article>').join('')+
+    (!s.notes.length?'<p>Keine neuen Notizen vorgeschlagen.</p>':'')+
+    (prior.length?'<h2>Was gilt nicht mehr?</h2><p>Markiere hier frühere Notizen, die du zurückziehen möchtest. Bis zu zehn bleiben aktiv.</p>'+prior.map(c=>box('retire'+c.id,esc(c.id+' · '+c.text))).join(''):'')+
+    consentBox()+btn('confirmNotes','Auswahl bestätigen'))
+  $('inquiryConsent').checked=!!state.useInquiry
+  on('confirmNotes',()=>{
+    const grades=s.notes.map((_,i)=>({share:$('keep'+i).checked,rating:$('keep'+i).checked?'yes':'skip'}))
+    const retire=prior.filter(c=>$('retire'+c.id).checked).map(c=>c.id)
+    try{
+      reviewOnly(s,grades,prior,retire)
+      afterReview(s,$('inquiryConsent').checked)
+    }catch{error('Bitte ersetzte Karten zurückziehen. Es können bis zu zehn Notizen und eine Anrede aktiv sein.')}
+  })
+}
+
 function act(action,form={}){
   if(active)return
   error('')
   try{
     const s=state.sessions.at(-1),a=state.sessions[0]
     if(action==='erase'){
+      abandonInquiry();state.useInquiry=false
       state.sessions=[]
       history.replaceState(null,'',trialUrl('/a'))
     }else if(action==='reference'){
@@ -125,7 +244,7 @@ function act(action,form={}){
       if(s.notes)s.phase='review'
     }else if(action==='grade'){
       grade(s,{...form,target:s.id==='B'?a.target:form.target},a.cards||[])
-      if(a.target)history.replaceState(null,'',trialUrl('/b'))
+      return afterReview(s,$('inquiryConsent').checked)
     }
     save();render()
   }catch{error('Bitte prüfe deine Angaben und erlaube den Tabspeicher.')}
@@ -136,6 +255,7 @@ async function organize(s){
   try{
     const data=await rpc('notes',{afterCall:true,id:s.id,cards:cardsFor(s.id),words:s.words,replies:s.replies})
     if(!state.sessions.includes(s))return
+    if(!Array.isArray(data.notes))throw Error('notes')
     Object.assign(s,data)
     if(s.phase==='prepare')s.phase='review'
     save()
@@ -146,7 +266,7 @@ async function organize(s){
   }
 }
 function begin(id,mode){
-  if(!valid()||active)return
+  if(!valid()||active||inFlight)return
   error('');active=true
   $('account').replaceChildren();$('files').replaceChildren()
   pending=sessionFor(id)
@@ -170,6 +290,10 @@ function finish(reason){
     if(['Gespräch beendet.','Session ended.','Trial time reached.'].includes(reason))return
     error(s.ready ? reason+' Kein vollständiger Beitrag. Es wurde keine Dokumentation erstellt.' : reason)
     return
+  }
+  if(s.id>'B'||state.sessions.at(-1)?.simple){
+    s.simple=true
+    setReference(s,[])
   }
   state.sessions.push(s)
   save();render()
@@ -235,7 +359,7 @@ function files() {
   on('erase', () => {
     if (
       confirm(
-        'Beide Datensätze in diesem Tab löschen? Eigene Exporte bleiben bestehen.',
+        'Alle Gespräche und Vermutungen in diesem Tab löschen? Eigene Exporte bleiben bestehen.',
       )
     )
       act('erase')
@@ -298,6 +422,7 @@ function cardList(cards) {
     .join('')
 }
 function summary(s) {
+  if(s.simple)return details('Gespräch '+s.id+' · '+s.cards.length+' neue Notizen',log(s)+cardList(s.cards))
   const m = s.score
   return (
     '<article>' +
@@ -352,14 +477,16 @@ const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 const circle=(id,symbol,label)=>'<button class="icon" id="'+id+'" aria-label="'+label+'" title="'+label+'">'+icon(symbol)+'</button>'
 const orb='<div class="globe" id="globe"><canvas id="orb" aria-hidden="true"></canvas></div>'
 function start(id) {
-  const a=state.sessions[0],again=id==='B'
-  const sharedName=again&&a.cards.find(c=>c.kind==='name'&&['confirmed','correction'].includes(c.status)&&preferredName(c.text,true)===c.text)
+  const a=previousFor(id),again=id!=='A'
+  const kickoff=again&&preparedOpening(a)
+  const memory=cardsFor(id)
+  const sharedName=again&&memory.find(c=>c.kind==='name'&&['confirmed','correction'].includes(c.status)&&preferredName(c.text,true)===c.text)
   const rtc=valid()&&access.direct&&window.RTCPeerConnection
   const ready=valid()
   page('<section class="room"><div class="top"><a href="/" class="wordmark">Xenoxy <small>Gespräch '+id+'</small></a>'+
     circle('info','info','Details, Kosten und Datenschutz')+'</div><div class="center">'+orb+
     '<h1>'+(again?'Wo möchtest du anknüpfen?':'Hi, ich bin Mira.')+'</h1>'+
-    '<p class="tagline">'+(again?'Mit deinen freigegebenen Notizen':'Dein erstes Gespräch')+' · 2 Minuten</p></div>'+
+    '<p class="tagline">'+(kickoff?'Mit deiner vorbereiteten Frage':again?'Mit deinen freigegebenen Notizen':'Dein erstes Gespräch')+' · 2 Minuten</p></div>'+
     '<div class="under">'+(ready?btn('start',icon('voice')+'Gespräch starten')+
     '<p class="small">'+(access.direct?(again?'Audio, Transkript und freigegebene Notizen':'Audio und Transkript')+' an OpenAI':'Audio und Gesprächsdaten über OpenRouter an OpenAI')+
     ' · ca. 0,04–0,20 USD<br>Notizen entstehen nach dem Gespräch.</p>':
@@ -367,16 +494,21 @@ function start(id) {
     '<p id="network" role="status"></p></div></section>'+
     '<dialog id="about" aria-label="Gesprächsdetails"><button id="dismiss" class="close" aria-label="Schließen">'+icon('close')+'</button>'+
     '<h2>Gespräch '+id+'</h2><p>Sprich einfach los, auch wenn Xenoxy gerade spricht. Tippe die Kugel an, damit Mira nur zuhört. Nochmal tippen schaltet die Antworten wieder ein. Mit dem Mikrofon pausierst du. Mit × legst du auf.</p>'+
-    (again?'<p>Sprich ein Thema aus A an, ohne die Einzelheit deiner Zielkarte '+esc(a.target)+' zu verraten.</p>'+details('Was weiß Mira beim nächsten Anruf?',
+    (again?(kickoff?'<p>Deine Startfrage</p><blockquote>'+esc(kickoff.question)+'</blockquote>'+btn('dropQuestion','Frage zurückziehen',''):
+      (id==='B'&&!a.simple?'<p>Sprich ein Thema aus A an, ohne die Einzelheit deiner Zielkarte '+esc(a.target)+' zu verraten.</p>':''))+
+      (!a.inquiry&&memory.length?details('Eine Frage vorbereiten','<p>'+analysisConsent+'</p>'+btn('laterInquiry','Jetzt auswerten')):'')+
+      details('Was weiß Mira beim nächsten Anruf?',
       '<p><strong>Zum Start</strong> '+(sharedName?'Mira kennt deine Anrede „'+esc(sharedName.text)+'“.':'Mira erhält keine Anrede.')+
-      ' Sie sieht die verfügbaren Notizarten.</p><p><strong>Auf Abruf</strong> Mira kann diese Karten mit den zugehörigen Zitaten nachschlagen. Das vollständige Gespräch A erhält sie nicht.</p>'+cardList(a.cards)):
-    '<p>Mira ist die KI von Xenoxy. Ein Spitzname reicht. Du kannst die Frage auch überspringen. Sag „Hör einfach zu“, wenn du in Ruhe erzählen willst. Sag „Frag weiter“, wenn Mira wieder Fragen stellen soll. Nach dem Gespräch prüfst du die Notizen und entscheidest, welche im zweiten Gespräch verfügbar sind.</p>')+
+      ' Sie sieht die verfügbaren Notizarten.</p><p><strong>Auf Abruf</strong> Mira kann diese Karten mit den zugehörigen Zitaten nachschlagen. Ein vollständiges früheres Gespräch erhält sie nicht.</p>'+cardList(memory)):
+    '<p>Mira ist die KI von Xenoxy. Ein Spitzname reicht. Du kannst die Frage auch überspringen. Sag „Hör einfach zu“, wenn du in Ruhe erzählen willst. Sag „Frag weiter“, wenn Mira wieder Fragen stellen soll. Nach dem Gespräch prüfst du die Notizen und entscheidest, welche im nächsten Gespräch verfügbar sind.</p>')+
     details('Wie der Versuch funktioniert','<p>A soll mindestens zwei von drei eigenen Kernpunkten erfassen, mindestens 80 % richtig wiedergeben und keine falsche Behauptung enthalten. In B zählt, ob Xenoxy eine Karte sinnvoll nutzt, bevor du das Detail verrätst.</p>')+
-    disclosure()+'<p class="hint">A und B im selben Tab öffnen. Der Verlauf bleibt in diesem Tab bis zum Löschen oder Schließen. Dein Browser kann Tabs wiederherstellen.</p>'+
+    disclosure()+'<p class="hint">Folgegespräche im selben Tab öffnen. Der Verlauf bleibt in diesem Tab bis zum Löschen oder Schließen. Dein Browser kann Tabs wiederherstellen.</p>'+
     (rtc?details('Andere Verbindung','<p>Bei Verbindungsproblemen kann auch das Audio über den Mac laufen.</p>'+btn('backup','Über den Mac sprechen','')):'')+
     (!ready?connectPanel().replace(btn('recheck','Verbindung erneut prüfen'),''):'')+
     '<p><a href="/probe-a">Ohne Kosten üben</a></p><div id="options"></div></dialog>')
   $('options').append(...$('files').childNodes,...$('account').childNodes)
+  on('dropQuestion',()=>{a.inquiry={status:'skipped'};save();render()})
+  on('laterInquiry',()=>runInquiry(a))
   on('info',()=>$('about').showModal())
   on('dismiss',()=>$('about').close())
   on('recheck',()=>location.reload())
@@ -465,7 +597,8 @@ function call(id,mode) {
   })
   on('pause', () => (trial.state.paused ? trial.resume() : trial.pause()))
   on('stop', () => trial.stop())
-  trial.start('', { ticket:access.ticket,cards:cardsFor(id),study: id, approveStudy: true, shareCards: id === 'B' })
+  const prepared=preparedOpening(previousFor(id))
+  trial.start('', { ticket:access.ticket,cards:cardsFor(id),study:id,approveStudy:true,shareCards:id!=='A',...(prepared?{prepared}:{}) })
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) trial?.pause()
@@ -474,7 +607,7 @@ window.addEventListener('pagehide', () => trial?.stop())
 function reference(s) {
   page(
     caption('Gespräch ' + s.id + ' · Mikrofon aus') +
-      '<h1>Was sollte bleiben?</h1><p class="hint">Das Mikrofon ist aus. Xenoxy bereitet die Notizen im Hintergrund vor. Deine Vergleichsliste bleibt privat.</p><p>Welche drei Dinge soll Xenoxy aus deinen Worten mitnehmen? Gib nur an, was du wirklich gesagt hast. Bei weniger als drei Kernpunkten bleibt der Abdeckungstest offen. Kein Modell sieht diese Liste.</p>' +
+      '<h1>Was sollte bleiben?</h1><p class="hint">Das Mikrofon ist aus. Xenoxy bereitet die Notizen im Hintergrund vor. Deine Vergleichsliste bleibt privat.</p>'+btn('directReview','Direkt zu den Notizen')+'<h2>Optionaler Vergleich</h2><p>Welche drei Dinge soll Xenoxy aus deinen Worten mitnehmen? Gib nur an, was du wirklich gesagt hast. Bei weniger als drei Kernpunkten bleibt der Abdeckungstest offen. Kein Modell sieht diese Liste.</p>' +
       (live
         ? ''
         : '<p class="hint">Im Probelauf darfst du hier die Beispielantworten lesen.</p>' +
@@ -489,8 +622,9 @@ function reference(s) {
             '"></label>',
         )
         .join('') +
-      btn('lock', 'Vergleichsliste festhalten'),
+      btn('lock', 'Vergleichsliste festhalten',''),
   )
+  on('directReview',()=>{s.simple=true;act('reference',{points:[]})})
   on('lock', () =>
     act('reference', {
       id: s.id,
@@ -506,6 +640,7 @@ function prepare(s){
   on('retry',()=>{organize(s);render()})
 }
 function review(s) {
+  if(s.simple)return simpleReview(s)
   const first = s.id === 'A'
   page(
     caption('Gespräch ' + s.id + ' · ' + esc(s.model)) +
@@ -629,11 +764,12 @@ function review(s) {
           state.sessions[0].cards
             .map((c) => box('retire' + c.id, 'Zurückziehen · ' + esc(c.text)))
             .join('')) +
-      btn(
+      consentBox()+btn(
         'grade',
         first ? 'Auswerten und B vorbereiten' : 'Beide Versuche auswerten',
       ),
   )
+  $('inquiryConsent').checked=!!state.useInquiry
   function options() {
     if (!first) return
     const old = $('target').value
@@ -733,7 +869,8 @@ function render() {
   account();files()
   const s = state.sessions.at(-1)
   const a = state.sessions[0]
-  if (location.pathname === '/a' && a?.phase === 'done' && a.target) {
+  if(s?.phase==='done'&&['pending','failed','question','hypothesis','insufficient'].includes(s.inquiry?.status))return inquiryPanel(s)
+  if (location.pathname === '/a' && a?.phase === 'done' && a.target && s===a) {
     page(
       caption('A · Erstes Gespräch') +
         '<h1>Deine Dokumentation aus A</h1>' +
@@ -750,7 +887,7 @@ function render() {
   ) {
     page(
       caption('B · Zweites Gespräch') +
-        '<h1>Zuerst Gespräch A abschließen</h1><p>Das zweite Gespräch beginnt, sobald du die Dokumentation aus A geprüft, mindestens eine Karte freigegeben und einen Prüfstein gewählt hast. Danach kannst du diesen Link erneut öffnen.</p>' +
+        '<h1>Zuerst Gespräch A abschließen</h1><p>Prüfe die Dokumentation aus A und gib mindestens eine Notiz für den nächsten Anruf frei. Danach kannst du diesen Link erneut öffnen.</p>' +
         btn('toA', 'Zu Gespräch A') +
         btn('refresh', 'Stand prüfen', ''),
     )
@@ -759,25 +896,33 @@ function render() {
     return
   }
   if (!s) return start('A')
-  if (s.id === 'B' || (s.phase === 'done' && s.target))
+  if (s.id !== 'A' || (s.phase === 'done' && s.target))
     history.replaceState(null, '', trialUrl('/b'))
   if (s.phase === 'reference') return reference(s)
   if (s.phase === 'prepare') return prepare(s)
   if (s.phase === 'review') return review(s)
   if (s.phase === 'done' && s.id === 'A' && s.target) return start('B')
-  if (s.phase === 'done')
-    return page(
+  if (s.phase === 'done'){
+    const next=s.id!=='A'&&s.id<'Z'&&activeCards(s).length&&activeCards(s).length<=10?String.fromCharCode(s.id.charCodeAt(0)+1):null
+    if(next&&s.next)return start(next)
+    page(
       caption('Auswertung') +
         '<h1>' +
         (s.id === 'A'
           ? 'Keine Zielkarte freigegeben'
-          : 'Zwei Gespräche im Vergleich') +
+          : s.simple?'Deine Dokumentation':'Zwei Gespräche im Vergleich') +
         '</h1>' +
+        (next?btn('continueCalls','Weiter zu Gespräch '+next)+'<p class="hint">Weitere Gespräche verwenden nur die aktuelle Fassung und eine eventuell freigegebene Startfrage. Der Verlauf bleibt in diesem Tab.</p>':'')+
+        (!s.inquiry&&activeCards(s).length?details('Eine Frage vorbereiten','<p>'+analysisConsent+'</p>'+btn('laterInquiry','Jetzt auswerten')):'')+
         state.sessions.map(summary).join('') +
         '<h2>Aktuelle Fassung</h2>' +
         (cardList(s.current || s.cards) || '<p>Keine bestätigten Karten.</p>') +
         '<p class="hint">Für spätere Vergleiche kannst du die Datensätze unten getrennt sichern. Die Schwellen sind Testkriterien für diesen einen Durchlauf.</p>',
     )
+    on('continueCalls',()=>{s.next=true;save();render()})
+    on('laterInquiry',()=>runInquiry(s))
+    return
+  }
   page(
     '<h1>' +
       {

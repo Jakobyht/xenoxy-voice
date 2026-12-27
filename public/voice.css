@@ -63,3 +63,15 @@ body.voice header,body.voice footer {display:none}
 .globe[role=button][aria-disabled=false] {cursor:pointer;touch-action:manipulation}
 .globe[aria-pressed=true] {outline:2px solid #6aa9eb;outline-offset:6px}
 .globe[aria-pressed=true] + #status {max-width:22rem;font-size:1.04rem;line-height:1.45}
+.inquiry {max-width:38rem;margin:auto;overflow-wrap:anywhere}
+.inquiry h1 {font-size:clamp(2rem,6vw,2.85rem);line-height:1.13}
+.inquiry h3 {font-size:1rem;margin:1.1rem 0 .25rem}
+.inquiry label {display:block;font-weight:550;margin-bottom:.6rem}
+.inquiry textarea {font-size:1.1rem;line-height:1.38;background:#f4f8ff;border:1px solid #c8d9f6;min-height:7.5rem;padding:1rem;color:#153a70;border-radius:1rem}
+.inquiry article,.consent {padding:1.15rem;border:1px solid var(--faint);border-radius:1.15rem;margin:1rem 0}
+.inquiry article p {margin:.3rem 0 0;text-wrap:pretty}
+.inquiry button,.consent button,#confirmNotes,#directReview {display:block;width:100%;line-height:1.35}
+.inquiry .danger {border:none;color:#944335;font-size:.95rem}
+.consent {background:#f5f8fe}
+.consent label {margin-top:0}
+.consent p {margin-bottom:0}

@@ -200,7 +200,8 @@ export function grade(s, form, prior = []) {
             p.quote === c.quote,
         ),
     )
-    patch.current = validateCards([...keep, ...additions])
+    const current=[...keep,...additions]
+    patch.current = validateCards(current,current.length>0)
   }
   Object.assign(s, patch)
 }
@@ -248,4 +249,20 @@ export function rehearsal(s) {
     model: 'Vorgefertigte Übungsdaten',
     modelCost: 0,
   }
+}
+
+// A direct review has no experiment scores. Keep the two-call experiment intact.
+export function reviewOnly(s,grades,prior=[],retire=[]){
+  insist(s.phase==='review'&&Array.isArray(grades)&&grades.length===s.notes.length)
+  insist(grades.every(g=>typeof g.share==='boolean'&&g.share===(g.rating==='yes')&&!g.correction))
+  insist(retire.every(id=>prior.some(c=>c.id===id)))
+  const selected=s.notes.filter((_,i)=>grades[i].share)
+  insist(selected.every(n=>!n.replaces||retire.includes(n.replaces)))
+  const cards=selected.length?approved({...s,grades}):[]
+  const keep=prior.filter(c=>!retire.includes(c.id))
+  const current=[...keep,...cards.filter(c=>!keep.some(k=>k.text===c.text||k.quote===c.quote))]
+  insist(current.filter(c=>c.kind==='name').length<=1)
+  if(current.length)validateCards(current,true)
+  Object.assign(s,{phase:'done',simple:true,grades,cards,current,retire,
+    target:current.find(c=>c.kind!=='name')?.id||current[0]?.id||null})
 }

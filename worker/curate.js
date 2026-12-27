@@ -38,7 +38,7 @@ export function inputFor(session) {
   return {
     turns: transcript(session),
     prior:
-      session.id === 'B'
+      session.id !== 'A'
         ? (session.prior || []).map(
             ({ id, kind, date, text, quote, scope, domains }) => ({
               id,
@@ -78,7 +78,7 @@ export function normalize(session, data) {
       !src ||
       (n.replaces !== undefined &&
         n.replaces !== '' &&
-        (session.id !== 'B' ||
+        (session.id === 'A' ||
           !session.prior?.some((c) => c.id === n.replaces))) ||
       !clean(n.quote, 300) ||
       !src.text.includes(n.quote) ||
@@ -89,7 +89,7 @@ export function normalize(session, data) {
       continue
     }
     if (
-      (session.id === 'B' &&
+      (session.id !== 'A' &&
         !n.replaces &&
         session.prior?.some(
           (v) =>

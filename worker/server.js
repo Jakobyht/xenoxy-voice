@@ -27,7 +27,7 @@ async function openTicket(token,user,env){
   return session
 }
 function priorFor(m){
-  check(m.id==='A'||m.id==='B')
+  check(typeof m.id==='string'&&/^[A-Z]$/.test(m.id))
   if(m.id==='A'){check(!m.cards?.length);return []}
   return validateCards(m.cards,true)
 }
@@ -61,7 +61,7 @@ function connect(user,env){
       check(typeof event.data==='string' && event.data.length<24000)
       const m=JSON.parse(event.data)
       if(m.type==='probe'){clearTimeout(alarm);server.send('ok');server.close(1000);return}
-      check(m.type==='approve'&&m.paidTrial===true&&m.shareAudio===true&&m.approveStudy===true&&m.shareCards===(m.study==='B'))
+      check(m.type==='approve'&&m.paidTrial===true&&m.shareAudio===true&&m.approveStudy===true&&m.shareCards===(m.study!=='A'))
       const cards=priorFor({id:m.study,cards:m.cards})
       const {key,expires}=await openTicket(m.ticket,user,env)
       if(server.readyState!==1)return
@@ -72,7 +72,7 @@ function connect(user,env){
       if(server.readyState!==1||expires<=Date.now()){up.accept();up.close(1000);return fail('Sitzung beendet.')}
       const timeout=setTimeout(()=>{fail('Die Stunde ist abgelaufen.');try{up.close(1000)}catch{}},expires-Date.now())
       server.addEventListener('close',()=>clearTimeout(timeout))
-      bridge(socketAdapter(server),socketAdapter(up),'',{cards,study:true,limit:Math.min(LIMIT_MS,expires-Date.now())})
+      bridge(socketAdapter(server),socketAdapter(up),'',{cards,prepared:m.prepared,study:true,limit:Math.min(LIMIT_MS,expires-Date.now())})
       up.accept()
     }catch{clearTimeout(alarm);fail('Echtzeitverbindung fehlgeschlagen. Prüfe die Verbindung zu OpenRouter.')}
   })
@@ -146,20 +146,28 @@ export default {
       if(path==='/api/frames')return exchangeFrames(env.DB,m,'mic')
       if(path==='/api/webrtc'){
         const mac=await available(env.DB)
-        check(mac?.direct && m.paidTrial===true && m.shareAudio===true && ['A','B'].includes(m.id) && m.sdp?.length<=18000)
+        check(mac?.direct && m.paidTrial===true && m.shareAudio===true && typeof m.id==='string' && /^[A-Z]$/.test(m.id) && m.sdp?.length<=18000)
         return await forward(env,'webrtc',{id:m.id,sdp:m.sdp},mac)
       }
       if(path==='/api/realtime'){
         const mac=await available(env.DB)
-        check(mac&&m.paidTrial===true&&m.shareAudio===true&&m.approveStudy===true&&m.shareCards===(m.study==='B'))
+        check(mac&&m.paidTrial===true&&m.shareAudio===true&&m.approveStudy===true&&m.shareCards===(m.study!=='A'))
         const cards=priorFor({id:m.study,cards:m.cards})
         check(/^[0-9a-f-]{36}$/.test(m.room)&&decode(m.channel).length===32)
-        return await forward(env,'realtime',{id:m.study,cards,room:m.room,channel:m.channel},mac)
+        return await forward(env,'realtime',{id:m.study,cards,prepared:m.prepared,room:m.room,channel:m.channel},mac)
       }
       if(path==='/api/exchange')return await exchange(m,user,env)
       if(path==='/api/online'){
         const mac=await available(env.DB)
         return json({continuous:!!mac?.continuous,direct:mac?.direct===true,ms:mac?Math.max(0,mac.until-Date.now()):0})
+      }
+      if(path==='/api/inquiry'){
+        const {ticket,...request}=m
+        check(ticket==='device')
+        authorizedInquiry(request)
+        const mac=await available(env.DB)
+        if(!mac?.direct)return json({error:'offline'},503)
+        return await forward(env,'inquiry',request,mac)
       }
       if(m.ticket==='device' && ['/api/turn','/api/notes'].includes(path)){
         check(body.length<1320000)
