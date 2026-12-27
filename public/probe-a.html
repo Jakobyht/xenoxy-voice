@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src data:">
+    <title>Übung · Xenoxy · Zwei Gespräche</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/practice.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">
+        <svg
+          width="32"
+          height="32"
+          viewBox="0 0 42 42"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          aria-hidden="true"
+        >
+          <ellipse id="petal" cx="21" cy="21" rx="8" ry="19" />
+          <use href="#petal" transform="rotate(45 21 21)" />
+          <use href="#petal" transform="rotate(90 21 21)" />
+          <use href="#petal" transform="rotate(135 21 21)" /></svg
+        >Xenoxy</a>
+      <div id="badge">Lokal</div>
+    </header>
+    <main id="stage" tabindex="-1"></main>
+    <div id="error" role="alert"></div>
+    <footer>
+      Fiktives Beispiel · Angaben bleiben unverschlüsselt in diesem Browser, bis du den Versuch leerst. Nutze für beide Teile dasselbe Browserprofil. Exporte bleiben separat erhalten. <a href="/">Zum Sprachversuch</a>
+      <div id="files"></div>
+    </footer>
+    <script type="module" src="/practice.js"></script>
+  </body>
+</html>

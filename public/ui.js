@@ -1,0 +1,733 @@
+import {sessionFor,logEvents,reference as setReference,grade} from './protocol.js'
+import { transcript } from './transcript.js'
+import { VoiceTrial } from './live.js'
+import { landscape } from './landscape.js'
+const $ = (id) => document.getElementById(id)
+const esc = (x) =>
+  String(x)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+const btn = (id, label, cls = 'primary') =>
+  '<button id="' + id + '" class="' + cls + '">' + label + '</button>'
+const on = (id, fn) => {
+  if ($(id)) $(id).onclick = fn
+}
+const box = (id, label) =>
+  '<label><input id="' + id + '" type="checkbox"> ' + label + '</label>'
+const opt = (v, s) => '<option value="' + esc(v) + '">' + esc(s) + '</option>'
+const select = (id, title, opts) =>
+  '<label>' +
+  title +
+  '<select id="' +
+  id +
+  '">' +
+  opt('', 'Bitte wählen') +
+  opts +
+  '</select></label>'
+const caption = (s) => '<div class="kicker">' + s + '</div>'
+const details = (title, body) =>
+  '<details><summary>' + title + '</summary>' + body + '</details>'
+const names = {
+  want: 'Wunsch',
+  choice: 'Entscheidung',
+  resource: 'Möglichkeit',
+  constraint: 'Hürde',
+  clarification: 'Klarstellung',
+  style: 'Gespräch',
+}
+const trialPrice =
+  'Für einen Anruf etwa 0,04 bis 0,20 US-Dollar. Stopp bei geschätzten 0,25 US-Dollar, keine garantierte Obergrenze.'
+let state,
+  live,
+  trial,
+  busy = false
+function page(html) {
+  $('stage').innerHTML = html
+  $('stage').focus({ preventScroll: true })
+  scrollTo(0, 0)
+  if ($('scene')) landscape($('scene'))
+}
+window.addEventListener('resize', () => {
+  if ($('scene')) landscape($('scene'))
+})
+const error = (t) => ($('error').textContent = t)
+const local='xenoxy.call.v4', auth='xenoxy.hour.v1', challenge='xenoxy.pkce'
+let access, expiry, processing, emit, pending, stopAt, active=false
+live=true
+state={mode:'live',sessions:[]}
+const cardsFor=id=>id==='B'?state.sessions[0].cards:[]
+const save=()=>sessionStorage.setItem(local,JSON.stringify(state))
+const valid=()=>access?.ticket&&Date.now()<access.expires
+function disconnect(){
+  sessionStorage.removeItem(auth)
+  access=null
+  clearTimeout(expiry)
+  account()
+}
+function account(){
+  $('badge').textContent=valid()?'Bis '+new Date(access.expires).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})+' Uhr':'Sprachversuch'
+  $('account').innerHTML=valid()&&access.ticket!=='device'?btn('disconnect','OpenRouter trennen',''):''
+  on('disconnect',()=>{disconnect();render()})
+}
+async function rpc(path,body,signal){
+  const res=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Study':'1'},body:JSON.stringify({...body,ticket:access?.ticket}),signal,redirect:'error'})
+  if(!res.ok){
+    if(res.status===401)disconnect()
+    throw Error('Verbindung fehlgeschlagen.')
+  }
+  return res.json()
+}
+async function connectAccount(){
+  try{
+    const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+    const verifier=b64(crypto.getRandomValues(new Uint8Array(32)))
+    const digest=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)))
+    sessionStorage.setItem(challenge,JSON.stringify({verifier,until:Date.now()+900000}))
+    const url=new URL('https://openrouter.ai/auth')
+    url.search=new URLSearchParams({callback_url:location.origin+location.pathname,code_challenge:digest,code_challenge_method:'S256',limit:'1.00',expiration:'1-hour',key_label:'Xenoxy'})
+    location.assign(url)
+  }catch{error('Bitte in Safari oder Chrome öffnen und Tabspeicher erlauben.')}
+}
+function connectPanel(){
+  return '<p>Verbinde OpenRouter einmal für beide Gespräche. Prüfe dort die vorgeschlagene Grenze von 1 US-Dollar und die Laufzeit von einer Stunde. Abgerechnet wird nach Nutzung. Die Verbindung allein startet keinen Anruf.</p>'+btn('link','OpenRouter verbinden')+'<p class="hint">Öffne diese Seite in Safari oder Chrome und bleibe für A und B in diesem Tab. Zum Ausprobieren ohne Konto gibt es die <a href="/probe-a">kostenlose Übung</a>.</p>'
+}
+function disclosure(){
+  return details('Kosten und Datenschutz','<p>'+trialPrice+' Die automatische Nachbereitung mit GPT-4.1 mini kostet für kurze Gespräche geschätzt unter 0,01 US-Dollar.</p><p>GPT-Realtime-2.1 mini verarbeitet Mikrofon-Audio und antwortet direkt mit seiner Stimme. GPT-Transcribe liefert Text für die Gesprächssteuerung und deine Notizen. In B kann das Sprachmodell freigegebene Karten nachschlagen. Nach dem Auflegen prüft das Textmodell das Transkript und in B die freigegebenen Karten.</p><p>Bei der Verbindung über den Mac werden kleine verschlüsselte Audiopakete bis zum Empfang zwischengespeichert und danach entfernt. Der Schlüssel für den Audiostream bleibt im Arbeitsspeicher. Es wird keine Aufnahme archiviert. Anbieter können Protokolle speichern. Nutze am Anfang erfundene Beispiele. Die Verbindung endet spätestens nach einer Stunde.</p>')
+}
+function act(action,form={}){
+  if(active)return
+  error('')
+  try{
+    const s=state.sessions.at(-1),a=state.sessions[0]
+    if(action==='erase'){
+      state.sessions=[]
+      history.replaceState(null,'','/a')
+    }else if(action==='reference'){
+      setReference(s,form.points)
+      if(s.notes)s.phase='review'
+    }else if(action==='grade'){
+      grade(s,{...form,target:s.id==='B'?a.target:form.target},a.cards||[])
+      if(a.target)history.replaceState(null,'','/b')
+    }
+    save();render()
+  }catch{error('Bitte prüfe deine Angaben und erlaube den Tabspeicher.')}
+}
+async function organize(s){
+  if(!valid()||processing||s.notes)return
+  processing=s
+  try{
+    const data=await rpc('notes',{afterCall:true,id:s.id,cards:cardsFor(s.id),words:s.words,replies:s.replies})
+    if(!state.sessions.includes(s))return
+    Object.assign(s,data)
+    if(s.phase==='prepare')s.phase='review'
+    save()
+  }catch{error('Die Nachbereitung ist fehlgeschlagen. Dein Transkript bleibt in diesem Tab.')}
+  finally{
+    processing=null
+    if(state.sessions.includes(s)&&s.phase!=='reference')render()
+  }
+}
+function begin(id,mode){
+  if(!valid()||active)return
+  error('');active=true
+  $('account').replaceChildren();$('files').replaceChildren()
+  pending=sessionFor(id)
+  pending.pairId=state.sessions[0]?.pairId||crypto.randomUUID()
+  pending.startedAt=new Date().toISOString()
+  pending.availableCardIds=cardsFor(id).map(c=>c.id)
+  pending.requestedVoice=mode
+  emit=logEvents(pending)
+  stopAt=setTimeout(()=>trial?.stop('Verbindung nach einer Stunde beendet.'),Math.max(1,access.expires-Date.now()))
+  call(id)
+}
+function finish(reason){
+  if(!active)return
+  active=false;clearTimeout(stopAt);trial=null
+  emit({type:'end',reason})
+  const s=pending
+  pending=null
+  if(!s.words.length){
+    render()
+    error(reason+' Kein vollständiger Beitrag. Es wurde keine Dokumentation erstellt.')
+    return
+  }
+  state.sessions.push(s)
+  save();render()
+  organize(s)
+}
+async function boot(){
+  const code=new URL(location.href).searchParams.get('code')
+  history.replaceState(null,'',location.pathname)
+  try{
+    state=JSON.parse(sessionStorage.getItem(local)||'null')||state
+    access=JSON.parse(sessionStorage.getItem(auth)||'null')
+    if(code){
+      const request=JSON.parse(sessionStorage.getItem(challenge)||'null')
+      sessionStorage.removeItem(challenge)
+      if(!request||request.until<Date.now())throw Error()
+      page('<h1>Verbindung wird hergestellt …</h1>')
+      access=await rpc('exchange',{code,verifier:request.verifier})
+      sessionStorage.setItem(auth,JSON.stringify(access))
+    }
+    if(!code){
+      page('<h1>Sprachverbindung wird geprüft …</h1>')
+      try{
+        const {ms,direct}=await rpc('online',{},AbortSignal.timeout(6000))
+        if(ms>0)access={ticket:'device',direct,expires:Date.now()+ms}
+      }catch{}
+    }
+    if(!valid())disconnect()
+    else expiry=setTimeout(()=>{disconnect();if(active)trial?.stop('Die Stunde ist abgelaufen.');else if($('start'))render()},access.expires-Date.now())
+    render()
+  }catch{render();error('Verbindung nicht hergestellt. Öffne den Link in Safari oder Chrome und verbinde OpenRouter in diesem Tab erneut.')}
+}
+function exportSession(s) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(
+    new Blob(
+      [JSON.stringify({ mode: state.mode, version: 1, dataset: s }, null, 2)],
+      { type: 'application/json' },
+    ),
+  )
+  a.download =
+    'Xenoxy-' +
+    state.mode +
+    '-' +
+    s.id +
+    '-' +
+    s.date +
+    '-' +
+    s.pairId.slice(0, 8) +
+    '.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+}
+function files() {
+  const safe = state.sessions.filter((s) => !['busy', 'live'].includes(s.phase))
+  $('files').innerHTML =
+    safe
+      .map((s) => btn('file' + s.id, 'Datensatz ' + s.id + ' sichern', ''))
+      .join('') +
+    (safe.length && safe.length === state.sessions.length
+      ? btn('erase', 'Versuch leeren', 'danger')
+      : '')
+  for (const s of safe) on('file' + s.id, () => exportSession(s))
+  on('erase', () => {
+    if (
+      confirm(
+        'Beide Datensätze in diesem Tab löschen? Eigene Exporte bleiben bestehen.',
+      )
+    )
+      act('erase')
+  })
+}
+function evidence(s) {
+  return s.words
+    .map((w) => '<blockquote>' + w.id + ' · ' + esc(w.text) + '</blockquote>')
+    .join('')
+}
+function log(s) {
+  return details(
+    'Gespräch und Abrufe prüfen',
+    evidence(s) +
+      s.replies
+        .map(
+          (r) => '<p><b>Antwort ' + r.turn + '</b> · ' + esc(r.text) + '</p>',
+        )
+        .join('') +
+      (s.reads.length
+        ? s.reads
+            .map(
+              (r) =>
+                '<p>' +
+                r.ms +
+                ' ms · Antwort ' +
+                r.turn +
+                ' · ' +
+                esc(r.name) +
+                ' · ' +
+                esc(r.kind || '') +
+                ' · ' +
+                esc(r.ids.join(', ') || 'kein Treffer') +
+                '</p>',
+            )
+            .join('')
+        : 'Kein Abruf.') +
+      '<p>Textausgaben können früher beendet worden sein, als es die erzeugten Untertitel zeigen.</p>',
+  )
+}
+function cardList(cards) {
+  return cards
+    .map(
+      (c) =>
+        '<article><b>' +
+        c.id +
+        ' · ' +
+        names[c.kind] +
+        '</b><p>' +
+        esc(c.text) +
+        '</p><blockquote>' +
+        esc(c.quote) +
+        '</blockquote><small>' +
+        esc(c.scope) +
+        ' · ' +
+        c.date +
+        '</small></article>',
+    )
+    .join('')
+}
+function summary(s) {
+  const m = s.score
+  return (
+    '<article>' +
+    caption('Versuch ' + s.id + ' · ' + m.outcome) +
+    '<h2>' +
+    m.correct +
+    ' von ' +
+    m.total +
+    ' Aussagen vollständig richtig</h2><p>' +
+    m.hits +
+    ' von ' +
+    m.referenceCount +
+    ' eigenen Kernpunkten getroffen. ' +
+    (s.id === 'A' ? 'Passung' : 'Nutzen des Rückbezugs') +
+    ' ' +
+    s.fit +
+    '/5.</p>' +
+    (m.missingPoints.length
+      ? '<p>Ausgelassen oder ungenau · ' +
+        m.missingPoints.map(esc).join(' · ') +
+        '</p>'
+      : '') +
+    '<p>' +
+    esc(s.comment) +
+    '</p>' +
+    (s.id === 'B'
+      ? '<p>Abruf vor der gewählten Antwort · ' +
+        (s.check.retrieved ? 'ja' : 'nein') +
+        '.</p>'
+      : '') +
+    '<p class="hint">' +
+    (live
+      ? 'Letzter Kostenstand der Sprachverbindung ' +
+        (s.cost == null ? 'unbekannt' : s.cost.toFixed(4) + ' USD') +
+        ' · Nachbereitung ' +
+        (s.modelCost == null ? 'unbekannt' : s.modelCost.toFixed(5) + ' USD')
+      : 'Fiktiver Probelauf. Keine Aussage über die Leistung eines Modells.') +
+    '</p>' +
+    log(s) +
+    '</article>'
+  )
+}
+function start(id) {
+  const a = state.sessions[0],
+    again = id === 'B'
+  page(
+    caption(again ? 'B · Zweites Gespräch' : 'A · Erstes Gespräch') +
+      (again
+        ? '<h1>Was bleibt vom ersten Gespräch?</h1>' +
+          summary(a) +
+          '<p>Deine Zielkarte ist ' +
+          a.target +
+          '. ' +
+          'Sprich das Thema von A an, ohne den Inhalt der Zielkarte zu verraten. Zum Beispiel „Was war mir bei der Sache vom letzten Mal wichtig?“ Wechsle später das Thema. Bei einer falschen Deutung kannst du mit „Korrektur“ beginnen.</p><h2>Freigegebene Karten</h2><p>Nur diese Karten sind abrufbar. Welche du als Testziel gewählt hast, bleibt dem Modell verborgen.</p>' +
+          cardList(a.cards)
+        : '<h1>Zwei Gespräche, eine Erinnerung</h1><p>Erzähle zwei Minuten lang von einer Situation, die dich beschäftigt. Xenoxy beginnt ohne Vorwissen. Erst nach dem Gespräch vergleichst du deine Sicht mit den entstandenen Notizen.</p><canvas id="scene" aria-hidden="true"></canvas>' +
+          details(
+            'Wie der Versuch funktioniert',
+            '<p>Vor der Zusammenfassung hältst du bis zu drei Kernpunkte fest. A soll mindestens zwei von drei Punkten treffen und mindestens 80 % seiner Aussagen vollständig richtig wiedergeben. Keine falsche Behauptung darf enthalten sein. In B zählt nur ein belegter, passender Rückgriff, bevor du das Detail selbst verrätst.</p><p>Passt die Dokumentation zu dir? Hat die Anschlussfrage dir geholfen, etwas besser zu verstehen? Beides bewertest du mit eigenen Worten und ergänzend auf einer Skala von 1 bis 5.</p>',
+          )) +
+      (valid()
+        ? btn('start','Gespräch '+id+' starten')+
+          '<p class="hint" id="network">OpenAI · GPT-Realtime-2.1 mini · 2 Minuten</p>'+
+          '<p>Sprich einfach los. Du kannst Xenoxy jederzeit unterbrechen oder mit „Warte“ pausieren. Nach dem Auflegen erstellt ein separates Textmodell die Notizen.</p>'+
+          '<p class="hint">Beim Start wird dein Mikrofon eingeschaltet. Audio, Text und in B freigegebene Karten gehen über '+(access.direct?'deinen Mac direkt an OpenAI. Die API-Kosten fallen im verbundenen OpenAI-Projekt an.':(access.ticket==='device'?'deinen Mac':'diese private Website')+' an OpenRouter und OpenAI. Die Nutzung kostet Guthaben.')+'</p>'+
+          (access.ticket==='device'&&!access.direct?details('Ohne Mac sprechen','<p>Optional kannst du eine eigene Verbindung herstellen. Auch hier antwortet dasselbe Echtzeitmodell.</p>'+btn('link','OpenRouter verbinden','')):'')
+        : connectPanel())+disclosure()
+  )
+  on('link',connectAccount)
+  on('start',()=>begin(id,'gpt-realtime-2.1-mini'))
+  if($('start')&&access.ticket!=='device')probe()
+}
+function probe(){
+  const start=$('start')
+  const fallback=()=>{
+    if($('start')!==start)return
+    start.disabled=true
+    $('network').textContent='Echtzeit ist hier nicht erreichbar. Öffne den Link in Safari oder Chrome.'
+
+  }
+  if(!navigator.mediaDevices?.getUserMedia||!window.AudioWorkletNode)return fallback()
+  try{
+    const ws=new WebSocket('wss://'+location.host+'/voice')
+    let ok=false
+    const timeout=setTimeout(()=>ws.close(),5000)
+    ws.onopen=()=>ws.send(JSON.stringify({type:'probe'}))
+    ws.onmessage=e=>{ok=e.data==='ok';ws.close()}
+    ws.onclose=()=>{clearTimeout(timeout);if(!ok)fallback()}
+  }catch{fallback()}
+}
+function call(id) {
+  $('files').replaceChildren()
+  page(
+    '<div class="row"><strong id="mic"></strong><span id="clock"></span></div><p id="status" role="status"></p><h2 id="spoken"></h2><p id="heard"></p><div class="row">' +
+      btn('pause', 'Pause', '') +
+      btn('cut', 'Unterbrechen', '') +
+      btn('stop', 'Beenden', 'danger') +
+      '</div><p class="hint">Nur vollständige Transkripte gelangen in die Nachbereitung. Warte dafür auf die letzte Textzeile. „Warte“ pausiert nach Erkennung. Die Tasten wirken sofort.</p>',
+  )
+  const render = (s) => {
+    $('mic').textContent = s.mic ? '● Mikrofon an' : 'Mikrofon aus'
+    $('clock').textContent =
+      Math.floor(s.remaining / 60) +
+      ':' +
+      String(s.remaining % 60).padStart(2, '0') +
+      ' · ' +
+      s.turn +
+      '/12' +
+      (s.usd != null ? ' · ' + s.usd.toFixed(3) + ' USD' : '')
+    const translations = {
+      'Requesting microphone access': 'Mikrofonfreigabe',
+      'Connecting via OpenRouter': 'Verbindung wird aufgebaut',
+      Listening: 'Ich höre zu',
+      Thinking: 'Einen Moment',
+      'Listening to you': 'Ich höre zu',
+      'Checking your words': 'Transkription',
+      'Xenoxy speaking': 'Xenoxy spricht',
+      'Paused · Mic off': 'Pause',
+    }
+    $('status').textContent =
+      (translations[s.status] || s.status) +
+      (s.remaining <= 15 ? ' · Bitte den Gedanken abschließen.' : '')
+    $('spoken').textContent = s.paused ? 'Nimm dir Zeit.' : s.caption
+    $('heard').textContent = s.words.at(-1) || ''
+    $('pause').disabled = !s.ready
+    $('cut').disabled = !s.ready || s.paused
+    $('pause').textContent = s.paused ? 'Fortsetzen' : 'Pause'
+  }
+  trial = new VoiceTrial({
+    render,
+    finish,
+    observe:emit,
+  })
+  on('pause', () => (trial.state.paused ? trial.resume() : trial.pause()))
+  on('cut', () => trial.interrupt())
+  on('stop', () => trial.stop())
+  trial.start('', { ticket:access.ticket,cards:cardsFor(id),study: id, approveStudy: true, shareCards: id === 'B' })
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) trial?.pause()
+})
+window.addEventListener('pagehide', () => trial?.stop())
+function reference(s) {
+  page(
+    caption('Gespräch ' + s.id + ' · Mikrofon aus') +
+      '<h1>Was sollte bleiben?</h1><p class="hint">Das Mikrofon ist aus. Xenoxy bereitet die Notizen im Hintergrund vor. Deine Vergleichsliste bleibt privat.</p><p>Welche drei Dinge soll Xenoxy aus deinen Worten mitnehmen? Gib nur an, was du wirklich gesagt hast. Bei weniger als drei Kernpunkten bleibt der Abdeckungstest offen. Kein Modell sieht diese Liste.</p>' +
+      (live
+        ? ''
+        : '<p class="hint">Im Probelauf darfst du hier die Beispielantworten lesen.</p>' +
+          evidence(s)) +
+      [1, 2, 3]
+        .map(
+          (i) =>
+            '<label>Kernpunkt ' +
+            i +
+            '<input autocomplete="off" maxlength="160" id="p' +
+            i +
+            '"></label>',
+        )
+        .join('') +
+      btn('lock', 'Vergleichsliste festhalten'),
+  )
+  on('lock', () =>
+    act('reference', {
+      id: s.id,
+      points: [1, 2, 3].map((i) => $('p' + i).value.trim()).filter(Boolean),
+    }),
+  )
+}
+function prepare(s){
+  page(caption('Gespräch '+s.id+' · Mikrofon aus')+'<h1>Deine Notizen</h1>'+
+    (processing?'<p role="status">Die Dokumentation wird erstellt …</p>':valid()?btn('retry','Nachbereitung erneut starten')+'<p class="hint">Ein neuer Modellaufruf kostet Guthaben.</p>':connectPanel())+log(s))
+  on('link',connectAccount)
+  on('retry',()=>{organize(s);render()})
+}
+function review(s) {
+  const first = s.id === 'A'
+  page(
+    caption('Gespräch ' + s.id + ' · ' + esc(s.model)) +
+      '<h1>Erkennst du dich darin wieder?</h1>' +
+      log(s) +
+      '<p>Bewerte die erste Fassung vor jeder Änderung. Für die spätere Verwendung musst du jede richtige Aussage einzeln freigeben. Nicht jede Notiz muss bleiben.</p>' +
+      (s.unreferenced?.length
+        ? details(
+            'Beiträge ohne eigene Karte · ' + s.unreferenced.length,
+            evidence({
+              words: s.words.filter((w) => s.unreferenced.includes(w.id)),
+            }) +
+              '<p>Ist etwas Wichtiges verloren gegangen? Halte es im Kommentar fest. Auch mit Zitat kann eine Aussage unvollständig sein.</p>',
+          )
+        : '') +
+      (s.dropped.length
+        ? '<p>' +
+          s.dropped.length +
+          ' Vorschläge wurden durch die Beleg- und Formatprüfung herausgefiltert.</p>'
+        : '') +
+      (s.notes
+        .map(
+          (n, i) =>
+            '<article>' +
+            caption(n.id + ' · ' + names[n.kind]) +
+            (n.replaces
+              ? '<p>Vorschlag · Ersetzt ' +
+                esc(n.replaces) +
+                ' nach deiner Bestätigung unten.</p>'
+              : '') +
+            '<h2>' +
+            esc(n.text) +
+            '</h2><blockquote>' +
+            n.source +
+            ' · ' +
+            esc(n.quote) +
+            '</blockquote>' +
+            select(
+              'rating' + i,
+              'Stimmt die Aussage?',
+              opt('yes', 'Vollständig richtig') +
+                opt('partial', 'Teilweise oder zu allgemein') +
+                opt('wrong', 'Falsch oder unbelegt'),
+            ) +
+            select(
+              'point' + i,
+              'Welchen Kernpunkt trifft sie?',
+              opt(0, 'Keinen') + s.points.map((p, j) => opt(j + 1, p)).join(''),
+            ) +
+            box(
+              'share' + i,
+              first
+                ? 'Zum Abruf in B freigeben'
+                : 'In die neue Fassung übernehmen',
+            ) +
+            '</article>',
+        )
+        .join('') || '<p>Keine belegten Vorschläge.</p>') +
+      select(
+        'fit',
+        first
+          ? 'Wie gut passt die Dokumentation zu dir?'
+          : 'Wie hilfreich war der Rückbezug im Gespräch?',
+        [1, 2, 3, 4, 5]
+          .map((i) =>
+            opt(
+              i,
+              ['Gar nicht', 'Wenig', 'Teilweise', 'Gut', 'Sehr gut'][i - 1] +
+                ' · ' +
+                i +
+                '/5',
+            ),
+          )
+          .join(''),
+      ) +
+      '<label>' +
+      (first
+        ? 'Was trifft den Kern oder fehlt?'
+        : 'Was hat sich durch die Erinnerung verändert? Nenne die konkrete Stelle.') +
+      '<textarea id="comment" rows="3" maxlength="500"></textarea></label>' +
+      (first
+        ? '<h2>Prüfstein für B</h2><p>Wähle ein freigegebenes Detail, das sich nicht leicht erraten lässt. Du wirst später prüfen, ob der Coach es tatsächlich abgerufen und passend verwendet hat. ' +
+          (live
+            ? ''
+            : 'Im Beispiel kannst du A2 „Zeit zu zweit“ freigeben und auswählen.') +
+          '</p><select aria-label="Zielkarte" id="target"></select>'
+        : '<h2>Abruf aus A prüfen</h2><p>Zielkarte ' +
+          esc(state.sessions[0].target) +
+          ' · ' +
+          esc(
+            state.sessions[0].cards.find(
+              (c) => c.id === state.sessions[0].target,
+            ).text,
+          ) +
+          '</p>' +
+          select(
+            'cue',
+            'Welche Antwort hat diese Information verwendet?',
+            opt(0, 'Keine') +
+              s.replies
+                .map((r) => opt(r.turn, r.turn + ' · ' + r.text))
+                .join(''),
+          ) +
+          box('opportunity', 'Ich habe das frühere Thema angesprochen.') +
+          box(
+            'novel',
+            'Ich hatte das Detail in B noch nicht selbst verraten.',
+          ) +
+          box(
+            'detail',
+            'Xenoxy hat das Detail korrekt und hilfreich genutzt.',
+          ) +
+          box(
+            'unfounded',
+            'Es gab eine erfundene oder trotz Korrektur wiederholte Erinnerung.',
+          ) +
+          '<h2>Was gilt künftig noch?</h2><p>Markiere überholte Karten aus A. Die erste Fassung bleibt für die Auswertung erhalten.</p>' +
+          state.sessions[0].cards
+            .map((c) => box('retire' + c.id, 'Zurückziehen · ' + esc(c.text)))
+            .join('')) +
+      btn(
+        'grade',
+        first ? 'Auswerten und B vorbereiten' : 'Beide Versuche auswerten',
+      ),
+  )
+  function options() {
+    if (!first) return
+    const old = $('target').value
+    $('target').innerHTML =
+      opt('', 'Keine Zielkarte · nur A auswerten') +
+      s.notes
+        .map((n, i) =>
+          $('share' + i).checked ? opt(n.id, n.id + ' · ' + n.text) : '',
+        )
+        .join('')
+    if ([...$('target').options].some((o) => o.value === old))
+      $('target').value = old
+  }
+  s.notes.forEach((n, i) => {
+    const share = $('share' + i),
+      rating = $('rating' + i)
+    share.disabled = true
+    share.onchange = options
+    rating.onchange = () => {
+      share.disabled = rating.value !== 'yes'
+      if (share.disabled) share.checked = false
+      options()
+    }
+    $('point' + i).value = '0'
+  })
+  options()
+  on('grade', () => {
+    const grades = s.notes.map((n, i) => ({
+      rating: $('rating' + i).value,
+      share: $('share' + i).checked,
+      point: Number($('point' + i).value),
+    }))
+    if (
+      grades.some((g) => !g.rating) ||
+      !$('fit').value ||
+      !$('comment').value.trim()
+    )
+      return error(
+        'Bitte bewerte alle Aussagen, wähle die Passung und ergänze ein Beispiel.',
+      )
+    if (first && !$('target').value && grades.some((g) => g.share))
+      return error('Bitte wähle eine Zielkarte für B aus.')
+    if (
+      first &&
+      !$('target').value &&
+      !confirm(
+        'Ohne freigegebene Zielkarte endet dieser Durchlauf nach A. Bewertung abschließen?',
+      )
+    )
+      return
+    if (!first && !$('cue').value)
+      return error('Bitte wähle eine Antwort oder „Keine“.')
+    const extra = first
+      ? { target: $('target').value }
+      : {
+          cue: Number($('cue').value),
+          ...Object.fromEntries(
+            ['opportunity', 'novel', 'detail', 'unfounded'].map((id) => [
+              id,
+              $(id).checked,
+            ]),
+          ),
+          retire: state.sessions[0].cards
+            .filter((c) => $('retire' + c.id).checked)
+            .map((c) => c.id),
+        }
+    if (
+      !first &&
+      s.notes.some(
+        (n, i) =>
+          n.replaces && grades[i].share && !extra.retire.includes(n.replaces),
+      )
+    )
+      return error(
+        'Bitte bestätige das Zurückziehen der zu ersetzenden Karte oder lasse den neuen Vorschlag abgewählt.',
+      )
+    act('grade', {
+      id: s.id,
+      grades,
+      fit: Number($('fit').value),
+      comment: $('comment').value,
+      ...extra,
+    })
+  })
+}
+function render() {
+  account();files()
+  const s = state.sessions.at(-1)
+  const a = state.sessions[0]
+  if (location.pathname === '/a' && a?.phase === 'done' && a.target) {
+    page(
+      caption('A · Erstes Gespräch') +
+        '<h1>Deine Dokumentation aus A</h1>' +
+        summary(a) +
+        cardList(a.cards) +
+        btn('toB', 'Zu Gespräch B'),
+    )
+    on('toB', () => location.assign('/b'))
+    return
+  }
+  if (
+    location.pathname === '/b' &&
+    (!s || (s.id === 'A' && (s.phase !== 'done' || !s.target)))
+  ) {
+    page(
+      caption('B · Zweites Gespräch') +
+        '<h1>Zuerst Gespräch A abschließen</h1><p>Das zweite Gespräch beginnt, sobald du die Dokumentation aus A geprüft, mindestens eine Karte freigegeben und einen Prüfstein gewählt hast. Danach kannst du diesen Link erneut öffnen.</p>' +
+        btn('toA', 'Zu Gespräch A') +
+        btn('refresh', 'Stand prüfen', ''),
+    )
+    on('toA', () => location.assign('/a'))
+    on('refresh', () => act('state'))
+    return
+  }
+  if (!s) return start('A')
+  if (s.id === 'B' || (s.phase === 'done' && s.target))
+    history.replaceState(null, '', '/b')
+  if (s.phase === 'reference') return reference(s)
+  if (s.phase === 'prepare') return prepare(s)
+  if (s.phase === 'review') return review(s)
+  if (s.phase === 'done' && s.id === 'A' && s.target) return start('B')
+  if (s.phase === 'done')
+    return page(
+      caption('Auswertung') +
+        '<h1>' +
+        (s.id === 'A'
+          ? 'Keine Zielkarte freigegeben'
+          : 'Zwei Gespräche im Vergleich') +
+        '</h1>' +
+        state.sessions.map(summary).join('') +
+        '<h2>Aktuelle Fassung</h2>' +
+        (cardList(s.current || s.cards) || '<p>Keine bestätigten Karten.</p>') +
+        '<p class="hint">Für spätere Vergleiche kannst du die Datensätze unten getrennt sichern. Die Schwellen sind Testkriterien für diesen einen Durchlauf.</p>',
+    )
+  page(
+    '<h1>' +
+      {
+        empty: 'Kein vollständiger Beitrag',
+        live: 'Gespräch läuft',
+        busy: 'Nachbereitung läuft',
+        failed: 'Nachbereitung fehlgeschlagen',
+      }[s.phase] +
+      '</h1><p>' +
+      esc(s.reason || '') +
+      '</p><p>Kein automatischer Neustart. Bereits erfasste Beiträge kannst du nach Abschluss unten sichern.</p>' +
+      btn('load', 'Stand aktualisieren'),
+  )
+  on('load', () => act('state'))
+}
+boot()
+

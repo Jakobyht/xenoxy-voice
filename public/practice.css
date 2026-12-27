@@ -1,0 +1,212 @@
+:root {
+  --ink: #193f38;
+  --accent: #a03e1f;
+  --faint: #d1d9cf;
+  --sub: #4c645a;
+  background: #faf9f4;
+  color: var(--ink);
+  font:
+    100%/1.53 system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header,
+footer,
+main,
+#error {
+  width: min(46rem, 90%);
+  margin: auto;
+}
+header,
+.row,
+.brand,
+#files {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+header,
+footer {
+  padding: 1.45rem 0;
+  border-bottom: 1px solid var(--faint);
+}
+.brand {
+  font: 1.8rem Georgia;
+  letter-spacing: -0.06em;
+  gap: 0.55rem;
+}
+footer {
+  border: 0;
+  border-top: 1px solid var(--faint);
+  font-size: 0.87rem;
+  color: var(--sub);
+}
+main {
+  margin: clamp(2rem, 7vh, 5rem) auto;
+  min-height: 48vh;
+}
+main:focus {
+  outline: none;
+}
+#badge,
+.hint,
+details {
+  font-size: 0.93rem;
+  color: var(--sub);
+}
+h1,
+h2,
+blockquote {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  text-wrap: pretty;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  margin: 1rem 0;
+}
+h1 {
+  font-size: clamp(2.2rem, 5vw, 3.8rem);
+}
+h2 {
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+}
+p {
+  margin: 0.75rem 0 1.3rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.kicker,
+.danger,
+#error {
+  color: var(--accent);
+}
+.kicker {
+  font-size: 0.82rem;
+  font-weight: 640;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+canvas {
+  height: clamp(10rem, 24vh, 17rem);
+  width: 100%;
+  display: block;
+  mask-image: linear-gradient(transparent, #000 22%, #000 72%, transparent);
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button {
+  padding: 0.75rem 1.2rem;
+  border: 1px solid var(--faint);
+  border-radius: 3rem;
+  background: none;
+  margin: 0.65rem 0;
+}
+button:hover,
+summary:hover {
+  color: var(--accent);
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.primary {
+  background: var(--ink);
+  color: #fff;
+}
+.primary:hover {
+  color: white;
+  background: #2c594f;
+}
+:focus-visible {
+  outline: 3px solid #c56137;
+  outline-offset: 3px;
+}
+label,
+details {
+  display: block;
+  margin: 1rem 0;
+}
+summary {
+  font-weight: 550;
+}
+input:not([type='checkbox']),
+textarea,
+select {
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: 0.75rem;
+  border: 1px solid #b9cbbf;
+  background: white;
+  margin-top: 0.3rem;
+}
+input[type='checkbox'] {
+  vertical-align: middle;
+  accent-color: var(--ink);
+  width: 1.2rem;
+  height: 1.2rem;
+}
+blockquote {
+  border-left: 2px solid #d99064;
+  padding: 0.35rem 0 0.35rem 1.3rem;
+  letter-spacing: -0.01em;
+  font-size: 1.22rem;
+  line-height: 1.43;
+  color: #405950;
+  overflow-wrap: anywhere;
+}
+article {
+  background: #fffefa;
+  border: 1px solid var(--faint);
+  border-radius: 1.1rem;
+  padding: 1rem 1.3rem;
+  margin: 1.2rem 0;
+  overflow-wrap: anywhere;
+}
+article h2 {
+  font-size: 1.55rem;
+}
+#spoken {
+  min-height: 9rem;
+}
+#mic {
+  font-weight: 650;
+  color: var(--accent);
+}
+#error {
+  position: sticky;
+  bottom: 0;
+  background: #faf9f4;
+}
+
+a{color:inherit}a.brand{text-decoration:none}select{appearance:none;padding-right:2.1rem;background-image:linear-gradient(45deg,transparent 50%,#193f38 50%),linear-gradient(135deg,#193f38 50%,transparent 50%);background-position:calc(100% - 19px) center,calc(100% - 14px) center;background-size:5px 5px;background-repeat:no-repeat;text-overflow:ellipsis}
+button{min-height:46px;max-width:100%;overflow-wrap:anywhere}#account{margin-top:1rem}
+#network{margin:.45rem 0 1.4rem}
+#link,#start,#manual{display:block;width:100%}
+#mic{font-size:.98rem}
+#status{min-height:1.55rem}
+#spoken{min-height:4rem;line-height:1.28;overflow-wrap:anywhere}
+#heard{overflow-wrap:anywhere}
+@media(max-width:600px){
+ main{margin:1.4rem auto}header{padding:1rem 0}h1{font-size:2.2rem}h2{font-size:1.55rem}
+ button,textarea,input,select{font-size:16px}
+ .row{gap:.65rem}.row button{flex:1 1 min-content;padding:.75rem}
+ #record{flex:1 1 100%}
+ #scene{max-height:125px}
+ footer{padding-bottom:calc(1.7rem + env(safe-area-inset-bottom))}
+}

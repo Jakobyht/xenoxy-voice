@@ -1,0 +1,8 @@
+dist/
+.env*
+node_modules/
+*.wav
+*.pcm
+*.aiff
+*.log
+.DS_Store

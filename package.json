@@ -1,0 +1,1 @@
+{"name":"xenoxy-voice","private":true,"type":"module","engines":{"node":">=22.16"},"dependencies":{"ws":"8.23.1"},"scripts":{"test":"node scripts/build.mjs && node scripts/test.mjs && node scripts/check-device.mjs && node scripts/check-stream.mjs && node scripts/check-direct.mjs","start":"node scripts/demo.mjs"}}

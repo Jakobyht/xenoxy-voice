@@ -1,0 +1,10 @@
+import {readFileSync as read, writeFileSync as write, mkdirSync, readdirSync, copyFileSync} from 'node:fs'
+const assets = Object.fromEntries(readdirSync('public').map(name => {
+  if (!/^[\w-]+\.(js|css|html)$/.test(name)) throw Error('Unexpected public file')
+  return ['/'+name,read('public/'+name,'utf8')]
+}))
+const source=['public/memory.js','public/transcript.js','worker/curate.js','worker/bridge.js','worker/transport.js','worker/server.js'].map(file=>read(file,'utf8').replace(/^export (?!default)/gm,'')).join('\n')
+mkdirSync('dist/server',{recursive:true})
+mkdirSync('dist/.openai',{recursive:true})
+copyFileSync('.openai/hosting.json','dist/.openai/hosting.json')
+write('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+source)
