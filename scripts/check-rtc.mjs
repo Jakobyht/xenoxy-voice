@@ -85,6 +85,9 @@ assert.equal(sent.filter(e=>e.type==='response.create').length,1)
 await trial.resume()
 fire('input_audio_buffer.speech_started')
 say('u2','Weißt du noch, was ich mit meiner Schwester vorhatte?')
+assert.deepEqual(session.tools[0].parameters.properties.kind.enum,['want'])
+assert.equal(sent.at(-1).response.tool_choice.name,'recall_context')
+assert.deepEqual(sent.at(-1).response.output_modalities,['text'])
 create('recall')
 done('recall',[{type:'function_call',name:'recall_context',call_id:'1',arguments:JSON.stringify({kind:'want',topic:'Schwester'})}])
 assert.deepEqual(s.reads[0].ids,['A1'])
@@ -130,3 +133,7 @@ for(let i=0;i<1000;i++){
 assert.equal(recall('recall_context',{kind:'want',topic:'Unbekannt'}).status,'unknown')
 ms.sort((a,b)=>a-b)
 console.log('Synthetic unique terms, 10k cards, 1k reads, ms', {build,median:ms[499],p95:ms[949]})
+const question='Was war mir beim letzten Mal mit meiner Schwester wichtig? Schau bitte nach.'
+const request={id:'B',words:[{id:'BU1',text:question}],prior:cards}
+assert.equal(normalize(request,{notes:[{...note,source:'BU1',quote:question}]}).notes.length,0)
+console.log('PASS pure recall request cannot create a new claim')

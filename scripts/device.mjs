@@ -32,11 +32,16 @@ async function post(m){
   if(!response.ok)throw Error(String(response.status))
   return response.json()
 }
+// Reserve a conservative amount per attempt for this paired process. Audio
+// stops separately on response usage. The API does not enforce this estimate.
+const remainingAttempts={voice:14,notes:15}
 const recent=[]
 function allow(category,max){
+  if(remainingAttempts[category]<=0)throw Error('Trial budget')
   const now=Date.now()
   while(recent.length&&recent[0].at<now-3600000)recent.shift()
   if(recent.filter(x=>x.category===category).length>=max)throw Error('Trial rate limit')
+  remainingAttempts[category]--
   recent.push({category,at:now})
 }
 let speaking=false
@@ -77,7 +82,7 @@ while(remaining()>0){
     const key=await crypto.subtle.unwrapKey('raw',decode(box),pair.privateKey,'RSA-OAEP','AES-GCM',false,['encrypt','decrypt'])
     const request=await unsealPayload(key,job.id,packet)
     let reply
-    try{reply=await perform(request)}catch{reply={error:'unavailable'}}
+    try{reply=await perform(request)}catch(e){reply={error:e.message==='Trial budget'?'budget':e.message==='Trial rate limit'?'rate':'unavailable'}}
     await post({op:'finish',id:job.id,result:await sealPayload(key,job.id+':reply',reply)})
     activeUntil=Date.now()+75000;renew=1
   }catch(e){

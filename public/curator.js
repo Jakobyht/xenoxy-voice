@@ -14,6 +14,11 @@ export function normalize(session, data) {
     dropped = []
   for (const n of data.notes) {
     const src = session.words.find((w) => w.id === n?.source)
+    // A standalone lookup request is not a new autobiographical claim.
+    if(src && /^(?:was (?:war mir|hatte ich|habe ich|wollte ich)|weißt du noch|erinnerst du dich|what (?:did i|was|mattered)|do you remember)[^.!?]*[?](?:\s*(?:schau (?:bitte )?nach|please (?:check|look it up))[.!]?)?$/i.test(src.text.trim())){
+      dropped.push('Reine Rückfrage')
+      continue
+    }
     const clean = (x, size) =>
       typeof x === 'string' &&
       x.length <= size &&

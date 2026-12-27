@@ -60,7 +60,12 @@ export class RTCTrial {
       if(this.stopped)return
       const response=await fetch('/api/webrtc',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Study':'1'},signal:this.abort.signal,
         body:JSON.stringify({id:options.study,sdp:offer.sdp,paidTrial:true,shareAudio:true})})
-      if(!response.ok)throw Error('Connection failed')
+      if(!response.ok){
+        const body=await response.json().catch(()=>({}))
+        if(body.error==='budget')return this.stop('Das Testbudget ist ausgeschöpft.')
+        if(body.error==='rate')return this.stop('Zu viele Anrufe in einer Stunde. Bitte später erneut versuchen.')
+        throw Error('Connection failed')
+      }
       const {sdp}=await response.json()
       if(!this.stopped)await pc.setRemoteDescription({type:'answer',sdp})
     }catch{this.stop('Direktverbindung fehlgeschlagen. Prüfe das Mikrofon oder nutze die alternative Verbindung.')}
@@ -72,6 +77,15 @@ export class RTCTrial {
     if(e.type==='ready'){
       clearTimeout(this.timer)
       this.track.enabled=true
+      if(this.pc.getStats)this.meter=setInterval(async()=>{
+        if(this.measuring||this.stopped||this.state.paused)return
+        this.measuring=true
+        try{
+          const source=this.state.status==='Xenoxy speaking'?'inbound-rtp':'media-source'
+          for(const row of (await this.pc.getStats()).values())
+            if(row.type===source&&row.kind==='audio')this.level=row.audioLevel||0
+        }catch{}finally{this.measuring=false}
+      },110)
       this.timer=setInterval(()=>{
         const remaining=Math.max(0,Math.ceil((e.deadline-Date.now())/1000))
         if(!remaining)this.stop()
@@ -99,7 +113,7 @@ export class RTCTrial {
   pause(remote=false){
     if(this.stopped||this.state.paused)return
     if(!this.state.ready)return this.stop()
-    this.release();this.player.muted=true
+    this.release();this.level=0;this.player.muted=true
     this.update({paused:true,mic:false,caption:'',status:'Paused · Mic off'})
     if(!remote)this.send('pause')
   }
@@ -120,7 +134,7 @@ export class RTCTrial {
     if(this.stopped)return
     this.stopped=true
     this.release()
-    clearTimeout(this.timer);clearInterval(this.timer)
+    clearTimeout(this.timer);clearInterval(this.timer);clearInterval(this.meter)
     this.abort?.abort()
     this.client?.emit('close')
     if(this.player){this.player.srcObject=null;this.player.remove()}

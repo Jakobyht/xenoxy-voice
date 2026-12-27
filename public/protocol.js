@@ -141,8 +141,8 @@ export function grade(s, form, prior = []) {
     patch.target = form.target || null
   } else {
     const { target, cue, detail, novel, unfounded, opportunity } = form
-    const insight = form.insight ?? 'uncertain'
-    insist(['unchanged','clearer','revised','misled','uncertain'].includes(insight))
+    const insight = form.insight || 'uncertain'
+    insist(['unchanged','clearer','revised','misled','uncertain','new','known','off'].includes(insight))
     patch.insight = insight
     insist(
       [detail, novel, unfounded, opportunity].every(

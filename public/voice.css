@@ -1,0 +1,62 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ink:#191a1e; --sub:#62666e; --accent:#245ac0; --faint:#e6e9ee;
+  background:#fff;
+}
+body {font-family:inherit}
+h1,h2,.brand,blockquote {font-family:inherit; font-weight:550; letter-spacing:-.035em}
+.brand {font-size:1.15rem;letter-spacing:-.025em}
+.brand svg {display:none}
+article {background:white}
+#error:not(:empty) {padding:1rem;border-radius:1rem;background:#fff3ec;color:#733716;z-index:10}
+body.voice header,body.voice footer {display:none}
+.voice #stage {margin:0 auto;width:100%;max-width:48rem}
+.voice #error:not(:empty){position:fixed;left:0;right:0;bottom:1.3rem;box-shadow:0 6px 40px #19191913}
+.voice #error button{margin:0 0 0 .4rem;padding:0 .6rem;min-height:36px}
+.room {display:flex;flex-direction:column;align-items:center;text-align:center;min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) 1.35rem max(env(safe-area-inset-bottom),24px);box-sizing:border-box}
+.room .top {display:flex;align-items:center;justify-content:space-between;width:100%;height:4.7rem;flex:none}
+.room .wordmark {font-size:1.15rem;letter-spacing:-.035em;font-weight:600;display:flex;align-items:center;gap:10px;text-decoration:none}
+.room .wordmark small {font-size:.87rem;font-weight:500;letter-spacing:0;color:var(--sub)}
+.room button {margin:0;border:0;display:inline-grid;place-items:center;flex:none;padding:0;line-height:1;color:inherit;touch-action:manipulation}
+.room svg {height:25px;width:25px}
+.room .icon {border-radius:50%;width:48px;height:48px}
+.room .icon:hover,.room .icon[aria-pressed=true] {background:#f1f3f6}
+.center {flex:1;display:grid;place-items:center;align-content:center;position:relative;width:100%;padding:1rem 0 1.75rem}
+.globe {display:grid;place-items:center;width:min(64vw,37dvh,310px);aspect-ratio:1;border-radius:50%;isolation:isolate;position:relative}
+.globe:before {content:"";position:absolute;inset:2%;border-radius:50%;box-shadow:0 14px 45px #508fde25;z-index:-1}
+#orb {width:100%;height:100%;border-radius:50%;mask-image:none;display:block;background:linear-gradient(154deg,#e7f8ff 12%,#7bc6ff 50%,#1044d8 86%);transition:filter .4s}
+.globe[data-state=paused] #orb {filter:saturate(.1) opacity(.55)}
+.room h1,.room #status {font-size:clamp(1.16rem,4vw,1.42rem);margin:clamp(1.7rem,5vh,3rem) 0 .3rem;line-height:1.28;letter-spacing:-.03em;font-weight:500}
+.room .tagline {font-size:1rem;color:var(--sub);margin:.3rem 0;line-height:1.42}
+.room .small {font-size:.875rem;line-height:1.5;color:var(--sub);max-width:26rem;margin:.9rem auto .3rem;text-wrap:balance}
+.room #start {display:inline-flex;align-items:center;justify-content:center;gap:10px;background:#171719;color:white;min-height:58px;font-weight:550;padding:0 1.65rem;width:auto}
+.room #start svg {width:21px}
+.room #start:hover {background:#333}
+.room .controls {display:flex;gap:1.25rem;justify-content:center;padding:.5rem 0 1.35rem}
+.room .controls button {height:66px;width:66px;background:#f0f1f3;border-radius:50%}
+.room .controls button:hover{background:#e2e4e9}
+.room .controls #stop {background:#18191c;color:white}
+.room .controls #pause[aria-pressed=true]{background:#ffe5e2;color:#c82f27}
+.room #clock {font-variant-numeric:tabular-nums;font-weight:500;font-size:.95rem;color:var(--sub)}
+.room #mic {color:var(--sub);font-size:.92rem;font-weight:400;display:inline-flex;align-items:center;gap:7px;margin:0 auto}
+.room #mic:before {content:"";height:8px;width:8px;background:#b7bac2;border-radius:100%}
+.room #mic.on:before {background:#24a065}
+.captions {width:100%;max-width:32rem;overflow:auto;max-height:20dvh;overflow-wrap:anywhere}
+.captions #spoken,.captions #heard{margin:.5rem 0;font-size:1.05rem;font-weight:400;line-height:1.4;min-height:0}
+.captions #heard {color:var(--sub)}
+.room:has(.captions:not([hidden])) .globe{width:min(44vw,25dvh,225px)}
+.voice dialog {width:min(92%,30rem);max-height:85dvh;border:0;border-radius:1.65rem;padding:1.45rem;color:var(--ink);box-shadow:0 10px 60px #10284820}
+.voice dialog::backdrop{background:#10162255}
+.voice dialog h2{font-size:1.35rem}
+.voice dialog .close {float:right;margin:0;padding:0;width:44px;background:#f1f2f4;border:none;font-size:1.4rem}
+.voice dialog .close svg {width:22px;vertical-align:middle}
+.voice dialog .hint {font-size:.91rem}
+.voice dialog button {width:auto}
+.voice .under {flex:none;min-height:8.25rem}
+.room #network:empty{display:none}
+@media (max-height:550px) {
+  .room {padding-bottom:10px}.room .top{height:3rem}
+  .room .center{padding:0 0 1rem}.globe{width:min(40vw,28dvh)}
+  .room #status,.room h1{margin-top:1rem}.room .under{min-height:5rem}
+  .room .controls {padding-bottom:0}.room .controls button{width:54px;height:54px}
+}

@@ -64,3 +64,10 @@ client.emit({type:'end'});assert.equal(up.readyState,3)
 Date.now=()=>auth.expires+1
 assert.equal((await post('turn',a)).status,401)
 console.log('PASS mock OAuth, 1h expiry, private routes, realtime PCM/pause/end, transcription, notes, B tool recall')
+for(const insight of ['','new','known','off']){
+ const follow={...sessionFor('B'),phase:'review',points:[],notes:[]}
+ grade(follow,{fit:3,grades:[],comment:'Fiktiv',insight,target:'A1',cue:0,detail:false,novel:false,unfounded:false,opportunity:false,retire:[]},s.cards)
+ assert.equal(follow.insight,insight||'uncertain')
+ assert.equal(follow.phase,'done')
+}
+console.log('PASS optional learning feedback in B')

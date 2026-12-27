@@ -2,7 +2,7 @@ import {RTCTrial} from './rtc.js'
 import {sessionFor,logEvents,reference as setReference,grade} from './protocol.js'
 import { transcript } from './transcript.js'
 import { VoiceTrial } from './live.js'
-import { landscape } from './landscape.js'
+import {animateOrb} from './orb.js'
 const $ = (id) => document.getElementById(id)
 const esc = (x) =>
   String(x)
@@ -40,7 +40,7 @@ const names = {
 }
 const topics={health:'Gesundheit',agency:'Handlungsspielraum',relationships:'Beziehungen',spirituality:'Spiritualität'}
 const topicLine=n=>(n.domains||[]).map(d=>topics[d]).filter(Boolean).map(t=>' · '+t).join('')
-const learning={new:'Etwas Neues erkannt',known:'Schon gewusst',off:'Frage ging an mir vorbei'}
+const learning={uncertain:'Noch offen',new:'Etwas Neues erkannt',known:'Schon gewusst',off:'Frage ging an mir vorbei'}
 const trialPrice =
   'Für einen Anruf etwa 0,04 bis 0,20 US-Dollar. Stopp bei geschätzten 0,25 US-Dollar, keine garantierte Obergrenze.'
 let state,
@@ -51,12 +51,19 @@ function page(html) {
   $('stage').innerHTML = html
   $('stage').focus({ preventScroll: true })
   scrollTo(0, 0)
-  if ($('scene')) landscape($('scene'))
+  document.body.classList.toggle('voice',!!$('orb'))
+  if($('orb'))animateOrb($('orb'),()=>trial?.level||0)
 }
-window.addEventListener('resize', () => {
-  if ($('scene')) landscape($('scene'))
-})
-const error = (t) => ($('error').textContent = t)
+function error(t){
+  const el=$('error')
+  el.textContent=t
+  if(t&&$('orb')){
+    const dismiss=document.createElement('button')
+    dismiss.textContent='OK'
+    dismiss.onclick=()=>error('')
+    el.append(dismiss)
+  }
+}
 const local='xenoxy.call.v4', auth='xenoxy.hour.v1', challenge='xenoxy.pkce'
 let access, expiry, processing, emit, pending, stopAt, active=false
 live=true
@@ -155,6 +162,7 @@ function finish(reason){
   pending=null
   if(!s.words.length){
     render()
+    if(['Gespräch beendet.','Session ended.'].includes(reason))return
     error(s.ready ? reason+' Kein vollständiger Beitrag. Es wurde keine Dokumentation erstellt.' : reason)
     return
   }
@@ -327,33 +335,42 @@ function summary(s) {
     '</article>'
   )
 }
+const symbols={
+  mic:'<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 10v1.5a7 7 0 0 0 14 0V10m-7 9v3"/>',
+  off:'<path d="M3 3l18 18M9 5a3 3 0 0 1 6 0v5M9 9v2a3 3 0 0 0 4 3M5 10v1.5a7 7 0 0 0 11.6 5.2M19 10v1.5a7 7 0 0 1-.4 2.3M12 19v3"/>',
+  close:'<path d="M5 5l14 14M19 5L5 19"/>',
+  cc:'<rect x="2" y="4.5" width="20" height="15" rx="4"/><path d="M10 10a2.5 2.5 0 1 0 0 4m7-4a2.5 2.5 0 1 0 0 4"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/>',
+  voice:'<path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" stroke-width="2.5"/>'
+}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+symbols[k]+'</svg>'
+const circle=(id,symbol,label)=>'<button class="icon" id="'+id+'" aria-label="'+label+'" title="'+label+'">'+icon(symbol)+'</button>'
+const orb='<div class="globe" id="globe"><canvas id="orb" aria-hidden="true"></canvas></div>'
 function start(id) {
-  const a = state.sessions[0],
-    again = id === 'B'
-  page(
-    caption(again ? 'B · Zweites Gespräch' : 'A · Erstes Gespräch') +
-      (again
-        ? '<h1>Was bleibt vom ersten Gespräch?</h1>' +
-          summary(a) +
-          '<p>Deine Zielkarte ist ' +
-          a.target +
-          '. ' +
-          'Sprich das Thema von A an, ohne den Inhalt der Zielkarte zu verraten. Zum Beispiel „Was war mir bei der Sache vom letzten Mal wichtig?“ Wechsle später das Thema. Bei einer falschen Deutung kannst du mit „Korrektur“ beginnen.</p><h2>Freigegebene Karten</h2><p>Nur diese Karten sind abrufbar. Welche du als Testziel gewählt hast, bleibt dem Modell verborgen.</p>' +
-          cardList(a.cards)
-        : '<h1>Zwei Gespräche, eine Erinnerung</h1><p>Erzähle zwei Minuten lang von einer Situation, die dich beschäftigt. Xenoxy beginnt ohne Vorwissen. Erst nach dem Gespräch vergleichst du deine Sicht mit den entstandenen Notizen.</p><canvas id="scene" aria-hidden="true"></canvas>' +
-          details(
-            'Wie der Versuch funktioniert',
-            '<p>Vor der Zusammenfassung hältst du bis zu drei Kernpunkte fest. A soll mindestens zwei von drei Punkten treffen und mindestens 80 % seiner Aussagen vollständig richtig wiedergeben. Keine falsche Behauptung darf enthalten sein. In B zählt nur ein belegter, passender Rückgriff, bevor du das Detail selbst verrätst.</p><p>Passt die Dokumentation zu dir? Hat die Anschlussfrage dir geholfen, etwas besser zu verstehen? Beides bewertest du mit eigenen Worten und ergänzend auf einer Skala von 1 bis 5.</p>',
-          )) +
-      (valid()
-        ? btn('start','Gespräch '+id+' starten')+
-          (access.direct&&window.RTCPeerConnection?'<p class="hint">Direktes Audio · WebRTC</p>'+details('Andere Verbindung','<p>Bei Verbindungsproblemen kannst du denselben Sprachversuch über den Mac starten. Dabei laufen auch die Audiodaten über den Mac.</p>'+btn('backup','Über den Mac sprechen','')):'')+
-          '<p class="hint" id="network">OpenAI · GPT-Realtime-2.1 mini · 2 Minuten</p>'+
-          '<p>Sprich einfach los. Du kannst Xenoxy jederzeit unterbrechen oder mit „Warte“ pausieren. Nach dem Auflegen erstellt ein separates Textmodell die Notizen.</p>'+
-          '<p class="hint">Beim Start wird dein Mikrofon eingeschaltet. '+(access.direct?'Audio geht an OpenAI. In B gehen abgerufene Karten an das Sprachmodell. Der Mac verbindet den Anruf und sendet nach dem Auflegen das Transkript und in B bestätigte Karten zur Auswertung an OpenAI. Die API-Kosten fallen im verbundenen Projekt an.':'Audio und Gesprächsdaten gehen über OpenRouter an OpenAI. Die Nutzung kostet Guthaben.')+'</p>'+
-          (access.ticket==='device'&&!access.direct?details('Ohne Mac sprechen','<p>Optional kannst du eine eigene Verbindung herstellen. Auch hier antwortet dasselbe Echtzeitmodell.</p>'+btn('link','OpenRouter verbinden','')):'')
-        : connectPanel())+disclosure()
-  )
+  const a=state.sessions[0],again=id==='B'
+  const rtc=valid()&&access.direct&&window.RTCPeerConnection
+  const ready=valid()
+  page('<section class="room"><div class="top"><a href="/" class="wordmark">Xenoxy <small>Gespräch '+id+'</small></a>'+
+    circle('info','info','Details, Kosten und Datenschutz')+'</div><div class="center">'+orb+
+    '<h1>'+(again?'Wo möchtest du anknüpfen?':'Was beschäftigt dich heute?')+'</h1>'+
+    '<p class="tagline">'+(again?'Mit deinen freigegebenen Notizen':'Ohne Vorwissen')+' · 2 Minuten</p></div>'+
+    '<div class="under">'+(ready?btn('start',icon('voice')+'Gespräch starten')+
+    '<p class="small">'+(access.direct?(again?'Audio, Transkript und freigegebene Notizen':'Audio und Transkript')+' an OpenAI':'Audio und Gesprächsdaten über OpenRouter an OpenAI')+
+    ' · ca. 0,04–0,20 USD<br>Notizen entstehen nach dem Gespräch.</p>':
+    '<p>Der Mac ist gerade nicht erreichbar.</p>'+btn('recheck','Erneut verbinden'))+
+    '<p id="network" role="status"></p></div></section>'+
+    '<dialog id="about" aria-label="Gesprächsdetails"><button id="dismiss" class="close" aria-label="Schließen">'+icon('close')+'</button>'+
+    '<h2>Gespräch '+id+'</h2><p>Sprich einfach los, auch wenn Xenoxy gerade spricht. Mit dem Mikrofon pausierst du. Mit × legst du auf.</p>'+
+    (again?'<p>Sprich ein Thema aus A an, ohne die Einzelheit deiner Zielkarte '+esc(a.target)+' zu verraten.</p>'+details('Gespräch A und freigegebene Karten',summary(a)+cardList(a.cards)):
+    '<p>Erzähle von einem Moment, der dir im Kopf geblieben ist. Nach dem Gespräch prüfst du die Notizen und entscheidest, welche im zweiten Gespräch verfügbar sind.</p>')+
+    details('Wie der Versuch funktioniert','<p>A soll mindestens zwei von drei eigenen Kernpunkten erfassen, mindestens 80 % richtig wiedergeben und keine falsche Behauptung enthalten. In B zählt, ob Xenoxy eine Karte sinnvoll nutzt, bevor du das Detail verrätst.</p>')+
+    disclosure()+'<p class="hint">A und B im selben Tab öffnen. Der Verlauf bleibt in diesem Tab bis zum Löschen oder Schließen. Dein Browser kann Tabs wiederherstellen.</p>'+
+    (rtc?details('Andere Verbindung','<p>Bei Verbindungsproblemen kann auch das Audio über den Mac laufen.</p>'+btn('backup','Über den Mac sprechen','')):'')+
+    (!ready?connectPanel().replace(btn('recheck','Verbindung erneut prüfen'),''):'')+
+    '<p><a href="/probe-a">Ohne Kosten üben</a></p><div id="options"></div></dialog>')
+  $('options').append(...$('files').childNodes,...$('account').childNodes)
+  on('info',()=>$('about').showModal())
+  on('dismiss',()=>$('about').close())
   on('recheck',()=>location.reload())
   on('link',connectAccount)
   on('start',()=>begin(id,access.direct&&window.RTCPeerConnection?'webrtc':'socket'))
@@ -380,41 +397,41 @@ function probe(){
 }
 function call(id,mode) {
   $('files').replaceChildren()
-  page(
-    '<div class="row"><strong id="mic"></strong><span id="clock"></span></div><p id="status" role="status"></p><h2 id="spoken"></h2><p id="heard"></p><div class="row">' +
-      btn('pause', 'Pause', '') +
-      btn('cut', 'Unterbrechen', '') +
-      btn('stop', 'Beenden', 'danger') +
-      '</div><p class="hint">Nur vollständige Transkripte gelangen in die Nachbereitung. Warte dafür auf die letzte Textzeile. „Warte“ pausiert nach Erkennung. Die Tasten wirken sofort.</p>',
-  )
-  const render = (s) => {
-    $('mic').textContent = s.mic ? '● Mikrofon an' : 'Mikrofon aus'
-    $('clock').textContent =
-      Math.floor(s.remaining / 60) +
-      ':' +
-      String(s.remaining % 60).padStart(2, '0') +
-      ' · ' +
-      s.turn +
-      '/12' +
-      (s.usd != null ? ' · ' + s.usd.toFixed(3) + ' USD' : '')
-    const translations = {
-      'Requesting microphone access': 'Mikrofonfreigabe',
-      'Connecting via OpenRouter': 'Verbindung wird aufgebaut',
-      Listening: 'Ich höre zu',
-      Thinking: 'Einen Moment',
-      'Listening to you': 'Ich höre zu',
-      'Checking your words': 'Transkription',
-      'Xenoxy speaking': 'Xenoxy spricht',
-      'Paused · Mic off': 'Pause',
+  page('<section class="room"><div class="top"><div class="wordmark">Xenoxy <small id="clock"></small></div>'+
+    circle('cc','cc','Untertitel')+'</div><div class="center">'+orb+
+    '<div id="status" role="status"></div><div class="captions" id="captions" hidden><p id="spoken"></p><p id="heard"></p></div></div>'+
+    '<div class="under"><div class="controls">'+circle('pause','mic','Mikrofon ausschalten')+
+    circle('stop','close','Gespräch beenden')+'</div><span id="mic"></span></div></section>')
+  $('cc').setAttribute('aria-pressed','false')
+  on('cc',()=>{
+    $('captions').hidden=!$('captions').hidden
+    $('cc').setAttribute('aria-pressed',String(!$('captions').hidden))
+  })
+  const translations={
+    'Requesting microphone access':['Mikrofonfreigabe …','setup'],
+    'Connecting via OpenRouter':['Verbinden …','setup'],
+    Listening:['Ich höre zu','listening'],
+    Thinking:['Einen Moment …','thinking'],
+    'Listening to you':['Ich höre zu','hearing'],
+    'Checking your words':['Einen Moment …','thinking'],
+    'Xenoxy speaking':['Xenoxy spricht','talking'],
+    'Paused · Mic off':['Pausiert','paused']
+  }
+  const render=s=>{
+    $('mic').classList.toggle('on',s.mic)
+    $('mic').textContent=s.mic?'Mikrofon an':'Mikrofon aus'
+    $('clock').textContent=s.ready?Math.floor(s.remaining/60)+':'+String(s.remaining%60).padStart(2,'0'):''
+    const [label,state]=translations[s.status]||[s.status,'setup']
+    if($('status').textContent!==label)$('status').textContent=label
+    $('globe').dataset.state=state
+    $('spoken').textContent=s.paused?'':s.caption
+    $('heard').textContent=s.paused?'':s.words.at(-1)||''
+    $('pause').disabled=!s.ready
+    if($('pause').getAttribute('aria-pressed')!==String(s.paused)){
+      $('pause').innerHTML=icon(s.paused?'off':'mic')
+      $('pause').setAttribute('aria-pressed',String(s.paused))
+      $('pause').setAttribute('aria-label',$('pause').title=s.paused?'Mikrofon einschalten':'Mikrofon ausschalten')
     }
-    $('status').textContent =
-      (translations[s.status] || s.status) +
-      (s.remaining <= 15 ? ' · Bitte den Gedanken abschließen.' : '')
-    $('spoken').textContent = s.paused ? 'Nimm dir Zeit.' : s.caption
-    $('heard').textContent = s.words.at(-1) || ''
-    $('pause').disabled = !s.ready
-    $('cut').disabled = !s.ready || s.paused
-    $('pause').textContent = s.paused ? 'Fortsetzen' : 'Pause'
   }
   const Trial=mode==='webrtc'?RTCTrial:VoiceTrial
   trial = new Trial({
@@ -423,7 +440,6 @@ function call(id,mode) {
     observe:emit,
   })
   on('pause', () => (trial.state.paused ? trial.resume() : trial.pause()))
-  on('cut', () => trial.interrupt())
   on('stop', () => trial.stop())
   trial.start('', { ticket:access.ticket,cards:cardsFor(id),study: id, approveStudy: true, shareCards: id === 'B' })
 }
