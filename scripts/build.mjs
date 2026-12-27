@@ -3,6 +3,8 @@ const assets = Object.fromEntries(readdirSync('public').map(name => {
   if (!/^[\w-]+\.(js|css|html)$/.test(name)) throw Error('Unexpected public file')
   return ['/'+name,read('public/'+name,'utf8')]
 }))
+// The phone and the WebSocket bridge use one deterministic conversation controller.
+assets['/controller.js']="import {toolsForVoice,prepareRecall,opener} from './memory.js'\n"+read('worker/bridge.js','utf8')
 const source=['public/memory.js','public/transcript.js','worker/curate.js','worker/bridge.js','worker/transport.js','worker/server.js'].map(file=>read(file,'utf8').replace(/^export (?!default)/gm,'')).join('\n')
 mkdirSync('dist/server',{recursive:true})
 mkdirSync('dist/.openai',{recursive:true})

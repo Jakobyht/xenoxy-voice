@@ -144,6 +144,11 @@ export default {
       check(body.length<(path==='/api/turn'?4400000:path==='/api/frames'?470000:64000))
       const m=JSON.parse(body)
       if(path==='/api/frames')return exchangeFrames(env.DB,m,'mic')
+      if(path==='/api/webrtc'){
+        const mac=await available(env.DB)
+        check(mac?.direct && m.paidTrial===true && m.shareAudio===true && ['A','B'].includes(m.id) && m.sdp?.length<=18000)
+        return await forward(env,'webrtc',{id:m.id,sdp:m.sdp},mac)
+      }
       if(path==='/api/realtime'){
         const mac=await available(env.DB)
         check(mac&&m.paidTrial===true&&m.shareAudio===true&&m.approveStudy===true&&m.shareCards===(m.study==='B'))
@@ -154,7 +159,7 @@ export default {
       if(path==='/api/exchange')return await exchange(m,user,env)
       if(path==='/api/online'){
         const mac=await available(env.DB)
-        return json({direct:mac?.direct===true,ms:mac?Math.max(0,mac.until-Date.now()):0})
+        return json({continuous:!!mac?.continuous,direct:mac?.direct===true,ms:mac?Math.max(0,mac.until-Date.now()):0})
       }
       if(m.ticket==='device' && ['/api/turn','/api/notes'].includes(path)){
         check(body.length<1320000)

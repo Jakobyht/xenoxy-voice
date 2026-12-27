@@ -18,7 +18,7 @@ export function sessionFor(id) {
 }
 export function logEvents(s, clock = Date.now) {
   let start = clock(),
-    pending = null
+    stoppedAt = null, pending = null
   return (e) => {
     if (s.phase !== 'live') return
     const ms = () => clock() - start
@@ -26,6 +26,8 @@ export function logEvents(s, clock = Date.now) {
       start = clock()
       s.ready = true
     }
+    if(e.type==='speechEnd')stoppedAt=ms()
+    if(e.type==='hearing'||e.type==='paused')stoppedAt=null
     if (e.type === 'cost') s.cost = e.usd
     if (e.type === 'words')
       s.words.push({
@@ -46,7 +48,11 @@ export function logEvents(s, clock = Date.now) {
       })
     if (e.type === 'caption' && pending) pending.text += e.text
     if (e.type === 'audio' && pending && pending.firstAudio == null)
-      pending.firstAudio = ms()
+      {
+        pending.firstAudio = ms()
+        if(stoppedAt!=null)pending.afterStopMs=pending.firstAudio-stoppedAt
+        stoppedAt=null
+      }
     if (e.type === 'done' && pending) {
       if (pending.text) s.replies.push(pending)
       pending = null
@@ -109,6 +115,7 @@ export function grade(s, form, prior = []) {
     score,
     fit: form.fit,
     comment: form.comment.trim(),
+    insight: ['new','known','off'].includes(form.insight)?form.insight:null,
     phase: 'done',
   }
   score.missingPoints = s.points.filter(

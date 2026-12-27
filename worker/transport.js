@@ -26,7 +26,7 @@ async function device(env,m){
     const online=await available(db)
     if(!online)return json({online:false})
     if(m.op==='selftest')return forward(env,'check',{sample:'Weekend'},online)
-    return json({online:true,direct:online.direct===true,seconds:Math.floor((online.until-now)/1000)})
+    return json({online:true,direct:online.direct===true,continuous:!!online.continuous,seconds:Math.floor((online.until-now)/1000)})
   }
   if(m.op==='finish'){
     check(typeof m.result==='string'&&m.result.length<65000)
@@ -41,7 +41,7 @@ async function device(env,m){
   if(m.renew){
     await db.batch([
       db.prepare('DELETE FROM xenoxy_transport WHERE deadline<=?').bind(now),
-      db.prepare("INSERT OR REPLACE INTO xenoxy_transport VALUES('mac','online',?,?)").bind(now+29000,JSON.stringify({pub:m.pub,until:now+m.remaining,direct:m.direct===true}))
+      db.prepare("INSERT OR REPLACE INTO xenoxy_transport VALUES('mac','online',?,?)").bind(now+29000,JSON.stringify({pub:m.pub,until:now+m.remaining,direct:m.direct===true,continuous:m.continuous===true}))
     ])
   }
   const row=await db.prepare("SELECT id,payload FROM xenoxy_transport WHERE phase='new' AND deadline>? ORDER BY deadline LIMIT 1").bind(now+30000).first()

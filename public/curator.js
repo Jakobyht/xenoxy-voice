@@ -1,4 +1,4 @@
-import {validateCards} from './memory.js'
+import {validateCards, lifeDomains} from './memory.js'
 const kinds = [
   'want',
   'choice',
@@ -54,6 +54,8 @@ export function normalize(session, data) {
       source: src.id,
       replaces: n.replaces || '',
       kind: n.kind,
+      domains: Array.isArray(n.domains) ? lifeDomains.filter(d=>n.domains.includes(d)) : [],
+      question: !notes.some(v=>v.question) && clean(n.question,140) && n.question.trim().endsWith('?') ? n.question.trim() : '',
       text: n.text.trim(),
       quote: n.quote,
     })
@@ -75,6 +77,7 @@ export function approved(session) {
         {
           id: n.id,
           kind: n.kind,
+          domains: n.domains||[],
           date: session.date,
           scope: 'Gespräch ' + session.id + ' · ' + n.source,
           status: 'confirmed',

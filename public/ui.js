@@ -1,3 +1,4 @@
+import {RTCTrial} from './rtc.js'
 import {sessionFor,logEvents,reference as setReference,grade} from './protocol.js'
 import { transcript } from './transcript.js'
 import { VoiceTrial } from './live.js'
@@ -37,6 +38,9 @@ const names = {
   clarification: 'Klarstellung',
   style: 'Gespräch',
 }
+const topics={health:'Gesundheit',agency:'Handlungsspielraum',relationships:'Beziehungen',spirituality:'Spiritualität'}
+const topicLine=n=>(n.domains||[]).map(d=>topics[d]).filter(Boolean).map(t=>' · '+t).join('')
+const learning={new:'Etwas Neues erkannt',known:'Schon gewusst',off:'Frage ging an mir vorbei'}
 const trialPrice =
   'Für einen Anruf etwa 0,04 bis 0,20 US-Dollar. Stopp bei geschätzten 0,25 US-Dollar, keine garantierte Obergrenze.'
 let state,
@@ -59,7 +63,7 @@ live=true
 state={mode:'live',sessions:[]}
 const cardsFor=id=>id==='B'?state.sessions[0].cards:[]
 const save=()=>sessionStorage.setItem(local,JSON.stringify(state))
-const valid=()=>access?.ticket&&Date.now()<access.expires
+const valid=()=>access?.ticket&&(access.continuous||Date.now()<access.expires)
 function disconnect(){
   sessionStorage.removeItem(auth)
   access=null
@@ -67,7 +71,7 @@ function disconnect(){
   account()
 }
 function account(){
-  $('badge').textContent=valid()?'Bis '+new Date(access.expires).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})+' Uhr':'Sprachversuch'
+  $('badge').textContent=access?.continuous?'OpenAI · Verbunden':valid()?'Bis '+new Date(access.expires).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})+' Uhr':'Sprachversuch'
   $('account').innerHTML=valid()&&access.ticket!=='device'?btn('disconnect','OpenRouter trennen',''):''
   on('disconnect',()=>{disconnect();render()})
 }
@@ -91,10 +95,10 @@ async function connectAccount(){
   }catch{error('Bitte in Safari oder Chrome öffnen und Tabspeicher erlauben.')}
 }
 function connectPanel(){
-  return '<p>Verbinde OpenRouter einmal für beide Gespräche. Prüfe dort die vorgeschlagene Grenze von 1 US-Dollar und die Laufzeit von einer Stunde. Abgerechnet wird nach Nutzung. Die Verbindung allein startet keinen Anruf.</p>'+btn('link','OpenRouter verbinden')+'<p class="hint">Öffne diese Seite in Safari oder Chrome und bleibe für A und B in diesem Tab. Zum Ausprobieren ohne Konto gibt es die <a href="/probe-a">kostenlose Übung</a>.</p>'
+  return '<p>Der Mac ist gerade nicht erreichbar.</p>'+btn('recheck','Verbindung erneut prüfen')+details('Alternative mit OpenRouter','<p>Verbinde OpenRouter einmal für beide Gespräche. Prüfe dort die vorgeschlagene Grenze von 1 US-Dollar und die Laufzeit von einer Stunde. Abgerechnet wird nach Nutzung. Die Verbindung allein startet keinen Anruf.</p>'+btn('link','OpenRouter verbinden')+'<p class="hint">Öffne diese Seite in Safari oder Chrome und bleibe für A und B in diesem Tab. Zum Ausprobieren ohne Konto gibt es die <a href="/probe-a">kostenlose Übung</a>.</p>')
 }
 function disclosure(){
-  return details('Kosten und Datenschutz','<p>'+trialPrice+' Die automatische Nachbereitung mit GPT-4.1 mini kostet für kurze Gespräche geschätzt unter 0,01 US-Dollar.</p><p>GPT-Realtime-2.1 mini verarbeitet Mikrofon-Audio und antwortet direkt mit seiner Stimme. GPT-Transcribe liefert Text für die Gesprächssteuerung und deine Notizen. In B kann das Sprachmodell freigegebene Karten nachschlagen. Nach dem Auflegen prüft das Textmodell das Transkript und in B die freigegebenen Karten.</p><p>Bei der Verbindung über den Mac werden kleine verschlüsselte Audiopakete bis zum Empfang zwischengespeichert und danach entfernt. Der Schlüssel für den Audiostream bleibt im Arbeitsspeicher. Es wird keine Aufnahme archiviert. Anbieter können Protokolle speichern. Nutze am Anfang erfundene Beispiele. Die Verbindung endet spätestens nach einer Stunde.</p>')
+  return details('Kosten und Datenschutz','<p>'+trialPrice+' Die automatische Nachbereitung mit GPT-4.1 mini kostet für kurze Gespräche geschätzt unter 0,01 US-Dollar.</p><p>GPT-Realtime-2.1 mini verarbeitet Mikrofon-Audio und antwortet direkt mit seiner Stimme. GPT-Transcribe liefert Text für die Gesprächssteuerung und deine Notizen. In B kann das Sprachmodell freigegebene Karten nachschlagen. Nach dem Auflegen prüft das Textmodell das Transkript und in B die freigegebenen Karten.</p><p>Bei der Verbindung über den Mac werden kleine verschlüsselte Audiopakete bis zum Empfang zwischengespeichert und danach entfernt. Der Schlüssel für den Audiostream bleibt im Arbeitsspeicher. Es wird keine Aufnahme archiviert. Anbieter können Protokolle speichern. Nutze am Anfang erfundene Beispiele. Pro Gespräch sind maximal zwei Minuten vorgesehen. Für den direkten Zugang muss der Mac zur Einrichtung und Nachbereitung erreichbar sein.</p>')
 }
 function act(action,form={}){
   if(active)return
@@ -137,10 +141,11 @@ function begin(id,mode){
   pending.pairId=state.sessions[0]?.pairId||crypto.randomUUID()
   pending.startedAt=new Date().toISOString()
   pending.availableCardIds=cardsFor(id).map(c=>c.id)
-  pending.requestedVoice=mode
+  pending.requestedVoice='gpt-realtime-2.1-mini'
+  pending.transport=mode
   emit=logEvents(pending)
-  stopAt=setTimeout(()=>trial?.stop('Verbindung nach einer Stunde beendet.'),Math.max(1,access.expires-Date.now()))
-  call(id)
+  if(!access.continuous)stopAt=setTimeout(()=>trial?.stop('Verbindung nach einer Stunde beendet.'),Math.max(1,access.expires-Date.now()))
+  call(id,mode)
 }
 function finish(reason){
   if(!active)return
@@ -174,12 +179,12 @@ async function boot(){
     if(!code){
       page('<h1>Sprachverbindung wird geprüft …</h1>')
       try{
-        const {ms,direct}=await rpc('online',{},AbortSignal.timeout(6000))
-        if(ms>0)access={ticket:'device',direct,expires:Date.now()+ms}
+        const {ms,direct,continuous}=await rpc('online',{},AbortSignal.timeout(6000))
+        if(ms>0)access={ticket:'device',direct,continuous,expires:Date.now()+ms}
       }catch{}
     }
     if(!valid())disconnect()
-    else expiry=setTimeout(()=>{disconnect();if(active)trial?.stop('Die Stunde ist abgelaufen.');else if($('start'))render()},access.expires-Date.now())
+    else if(!access.continuous)expiry=setTimeout(()=>{disconnect();if(active)trial?.stop('Die Stunde ist abgelaufen.');else if($('start'))render()},access.expires-Date.now())
     render()
   }catch{render();error('Verbindung nicht hergestellt. Öffne den Link in Safari oder Chrome und verbinde OpenRouter in diesem Tab erneut.')}
 }
@@ -234,7 +239,8 @@ function log(s) {
     evidence(s) +
       s.replies
         .map(
-          (r) => '<p><b>Antwort ' + r.turn + '</b> · ' + esc(r.text) + '</p>',
+          (r) => '<p><b>Antwort ' + r.turn + '</b> · ' + esc(r.text) + '</p>' +
+            (Number.isFinite(r.afterStopMs)?'<small>Erkanntes Satzende bis erstes Audiosignal · '+r.afterStopMs+' ms (ohne Erkennungspause und Wiedergabe)</small>':''),
         )
         .join('') +
       (s.reads.length
@@ -265,7 +271,7 @@ function cardList(cards) {
         '<article><b>' +
         c.id +
         ' · ' +
-        names[c.kind] +
+        names[c.kind] + topicLine(c) +
         '</b><p>' +
         esc(c.text) +
         '</p><blockquote>' +
@@ -302,7 +308,7 @@ function summary(s) {
         '</p>'
       : '') +
     '<p>' +
-    esc(s.comment) +
+    (s.insight?esc(learning[s.insight])+' · ':'') + esc(s.comment) +
     '</p>' +
     (s.id === 'B'
       ? '<p>Abruf vor der gewählten Antwort · ' +
@@ -341,14 +347,17 @@ function start(id) {
           )) +
       (valid()
         ? btn('start','Gespräch '+id+' starten')+
+          (access.direct&&window.RTCPeerConnection?'<p class="hint">Direktes Audio · WebRTC</p>'+details('Andere Verbindung','<p>Bei Verbindungsproblemen kannst du denselben Sprachversuch über den Mac starten. Dabei laufen auch die Audiodaten über den Mac.</p>'+btn('backup','Über den Mac sprechen','')):'')+
           '<p class="hint" id="network">OpenAI · GPT-Realtime-2.1 mini · 2 Minuten</p>'+
           '<p>Sprich einfach los. Du kannst Xenoxy jederzeit unterbrechen oder mit „Warte“ pausieren. Nach dem Auflegen erstellt ein separates Textmodell die Notizen.</p>'+
-          '<p class="hint">Beim Start wird dein Mikrofon eingeschaltet. Audio, Text und in B freigegebene Karten gehen über '+(access.direct?'deinen Mac direkt an OpenAI. Die API-Kosten fallen im verbundenen OpenAI-Projekt an.':(access.ticket==='device'?'deinen Mac':'diese private Website')+' an OpenRouter und OpenAI. Die Nutzung kostet Guthaben.')+'</p>'+
+          '<p class="hint">Beim Start wird dein Mikrofon eingeschaltet. '+(access.direct?'Audio geht an OpenAI. In B gehen abgerufene Karten an das Sprachmodell. Der Mac verbindet den Anruf und sendet nach dem Auflegen das Transkript und in B bestätigte Karten zur Auswertung an OpenAI. Die API-Kosten fallen im verbundenen Projekt an.':'Audio und Gesprächsdaten gehen über OpenRouter an OpenAI. Die Nutzung kostet Guthaben.')+'</p>'+
           (access.ticket==='device'&&!access.direct?details('Ohne Mac sprechen','<p>Optional kannst du eine eigene Verbindung herstellen. Auch hier antwortet dasselbe Echtzeitmodell.</p>'+btn('link','OpenRouter verbinden','')):'')
         : connectPanel())+disclosure()
   )
+  on('recheck',()=>location.reload())
   on('link',connectAccount)
-  on('start',()=>begin(id,'gpt-realtime-2.1-mini'))
+  on('start',()=>begin(id,access.direct&&window.RTCPeerConnection?'webrtc':'socket'))
+  on('backup',()=>begin(id,'socket'))
   if($('start')&&access.ticket!=='device')probe()
 }
 function probe(){
@@ -369,7 +378,7 @@ function probe(){
     ws.onclose=()=>{clearTimeout(timeout);if(!ok)fallback()}
   }catch{fallback()}
 }
-function call(id) {
+function call(id,mode) {
   $('files').replaceChildren()
   page(
     '<div class="row"><strong id="mic"></strong><span id="clock"></span></div><p id="status" role="status"></p><h2 id="spoken"></h2><p id="heard"></p><div class="row">' +
@@ -407,7 +416,8 @@ function call(id) {
     $('cut').disabled = !s.ready || s.paused
     $('pause').textContent = s.paused ? 'Fortsetzen' : 'Pause'
   }
-  trial = new VoiceTrial({
+  const Trial=mode==='webrtc'?RTCTrial:VoiceTrial
+  trial = new Trial({
     render,
     finish,
     observe:emit,
@@ -451,6 +461,7 @@ function reference(s) {
 function prepare(s){
   page(caption('Gespräch '+s.id+' · Mikrofon aus')+'<h1>Deine Notizen</h1>'+
     (processing?'<p role="status">Die Dokumentation wird erstellt …</p>':valid()?btn('retry','Nachbereitung erneut starten')+'<p class="hint">Ein neuer Modellaufruf kostet Guthaben.</p>':connectPanel())+log(s))
+  on('recheck',()=>location.reload())
   on('link',connectAccount)
   on('retry',()=>{organize(s);render()})
 }
@@ -479,7 +490,8 @@ function review(s) {
         .map(
           (n, i) =>
             '<article>' +
-            caption(n.id + ' · ' + names[n.kind]) +
+            caption(n.id + ' · ' + names[n.kind] + topicLine(n)) +
+            (n.question?'<p>Offene Frage · Nur ein Vorschlag</p><p>'+esc(n.question)+'</p>':'') +
             (n.replaces
               ? '<p>Vorschlag · Ersetzt ' +
                 esc(n.replaces) +
@@ -513,6 +525,7 @@ function review(s) {
             '</article>',
         )
         .join('') || '<p>Keine belegten Vorschläge.</p>') +
+      select('insight','Hat dir eine Frage etwas Neues gezeigt? (optional)',Object.entries(learning).map(([v,t])=>opt(v,t)).join('')) +
       select(
         'fit',
         first
@@ -659,6 +672,7 @@ function review(s) {
     act('grade', {
       id: s.id,
       grades,
+      insight: $('insight').value,
       fit: Number($('fit').value),
       comment: $('comment').value,
       ...extra,
