@@ -4,7 +4,9 @@
 
 ## What to say
 
-The first line is deliberately stable. “Welcher Moment ist dir heute im Kopf geblieben?” It invites one episode without assuming there was a success, a difficulty or a duty to improve. Keep the scene fixed until the speaker changes it. Look for one gap between what mattered, what happened and which options existed. Ask only if the answer could change the interpretation. Accept a correction immediately.
+Mira opens the first call with “Hi, ich bin Mira. Wie darf ich dich nennen?” A nickname is enough. An introduction is optional. When the person supplies a name, move to their day. A greeting or sound check gets a brief acknowledgment. Never treat it as an insight. A topic change takes effect without a request for justification.
+
+[Turn selection](../public/dialogue.js) handles these signals before the voice model gets a chance to speak. On ordinary turns, let the speaker tell a story and leave space after a follow-up. Explore a gap between intention and action only when the person has actually described one. For example, an invited reflection could sound like this.
 
 > “I meant to spend Sunday alone. I ended up helping my brother move.”
 >
@@ -12,7 +14,7 @@ The first line is deliberately stable. “Welcher Moment ist dir heute im Kopf g
 
 If the answer is “I actually wanted the day together,” the postponed rest says little about self-discipline. If it is “I was the only one with a van,” the options change. If the person says both, leave room for both. Never count either answer as proof of a personality trait.
 
-The exact [session instructions and turn rules](../worker/bridge.js) are shared by both transports. A spoken request to wait pauses on recognition and needs explicit resume. The button works immediately. A model instruction to stop probing cannot guarantee silence on an ordinary turn. Test interruptions and unnecessary questions separately.
+The exact [session instructions and turn rules](../worker/bridge.js) are shared by both transports. A spoken request to wait pauses on recognition and needs explicit resume. The microphone button pauses capture. Tapping the orb or saying “Hör einfach zu” keeps capture and transcription active and suppresses replies. Tap again or say “Was denkst du?” to hand the conversation back. Recognition errors are possible. Ordinary generated replies can still drift. Test interruptions and unnecessary questions separately.
 
 ## Working model of a person
 
@@ -37,8 +39,8 @@ The most consequential omission is **circumstance**. A closed swimming pool, a c
 
 ## Contracts and failure cases
 
-1. A starts empty. Short-term conversational context lives in the realtime session. Both A and B have a two-minute limit and an opening with tools disabled.
-2. On hang-up a [separate text model](../worker/curate.js) proposes zero to five additions or replacements. Each needs a literal user quotation with an utterance ID. A quote check cannot prove the paraphrase is fair. Reject partial claims. The optional draft question stays outside confirmed memory.
+1. A starts empty. Short-term conversational context lives in the realtime session. Both A and B have a two-minute limit. B may greet the person using an explicitly shared preferred name. This greeting is logged separately and cannot count as a successful retrieval for the experiment.
+2. On hang-up a [separate text model](../worker/curate.js) proposes zero to five additions or replacements. Each needs a literal user quotation with an utterance ID. A quote check cannot prove the paraphrase is fair. After a name is misheard, a separate user correction can be shared instead. The incorrect proposal stays in the evaluation. Reject partial claims. The optional draft question stays outside confirmed memory.
 3. Before reading the draft, give up to three reference points. These and the later feedback stay in the tab. Only fully correct, explicitly selected cards enter B. A target chosen for scoring is withheld from the voice model.
 4. B can read by kind and optional literal topic. Up to two matching cards return with a source and date. Unknown stays unknown. Check evidence before a challenge. Explicit correction disables future reads for the call. A user can retire superseded cards during review. A prior statement already heard by the model stays in that session. Starting a clean session is the stronger reset.
 5. The prototype holds two calls in the same tab. Export is plaintext. For long-term use, keep an append-only version history with explicit supersession and erasable source data. Rebuild dependent summaries after correction, withdrawal or deletion. Never count an unlogged day as failure. Durable retention and weekly summaries are outside this two-call trial.

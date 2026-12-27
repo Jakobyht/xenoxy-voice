@@ -1,5 +1,6 @@
 import {validateCards, lifeDomains} from './memory.js'
 const kinds = [
+  'name',
   'want',
   'choice',
   'resource',
@@ -17,6 +18,11 @@ export function normalize(session, data) {
     // A standalone lookup request is not a new autobiographical claim.
     if(src && /^(?:was (?:war mir|hatte ich|habe ich|wollte ich)|weißt du noch|erinnerst du dich|what (?:did i|was|mattered)|do you remember)[^.!?]*[?](?:\s*(?:schau (?:bitte )?nach|please (?:check|look it up))[.!]?)?$/i.test(src.text.trim())){
       dropped.push('Reine Rückfrage')
+      continue
+    }
+    if(n?.kind==='name'&&(!src?.nameHint || src.nameHint!==n.text || !src.text.includes(n.text) ||
+      !n.quote?.includes?.(n.text) || !/^\p{Lu}[\p{L}'’-]{0,31}$/u.test(n.text))){
+      dropped.push('Keine eindeutige Anrede')
       continue
     }
     const clean = (x, size) =>
@@ -59,11 +65,19 @@ export function normalize(session, data) {
       source: src.id,
       replaces: n.replaces || '',
       kind: n.kind,
-      domains: Array.isArray(n.domains) ? lifeDomains.filter(d=>n.domains.includes(d)) : [],
-      question: !notes.some(v=>v.question) && clean(n.question,140) && n.question.trim().endsWith('?') ? n.question.trim() : '',
+      domains: n.kind==='name'?[]:Array.isArray(n.domains) ? lifeDomains.filter(d=>n.domains.includes(d)) : [],
+      question: n.kind==='name'?'':!notes.some(v=>v.question) && clean(n.question,140) && n.question.trim().endsWith('?') ? n.question.trim() : '',
       text: n.text.trim(),
       quote: n.quote,
     })
+  }
+  // An explicit later name supersedes an earlier suggestion.
+  const currentName=notes.filter(n=>n.kind==='name').sort((a,b)=>
+    session.words.findIndex(w=>w.id===b.source)-session.words.findIndex(w=>w.id===a.source))[0]
+  if(currentName){
+    for(let i=notes.length-1;i>=0;i--)if(notes[i].kind==='name')notes.splice(i,1)
+    notes.unshift(currentName)
+    notes.forEach((n,i)=>n.id=session.id+(i+1))
   }
   return {
     notes,
@@ -77,7 +91,12 @@ export function approved(session) {
   return validateCards(
     session.notes.flatMap((n, i) => {
       const v = session.grades[i]
-      if (v.rating !== 'yes' || !v.share) return []
+      if(!v.share)return []
+      if(n.kind==='name'&&v.correction)return [{
+        id:n.id,kind:'name',scope:'Eigene Korrektur · '+n.source,status:'correction',
+        date:session.date,text:v.correction,quote:v.correction,domains:[],refs:[]
+      }]
+      if(v.rating!=='yes')return []
       return [
         {
           id: n.id,

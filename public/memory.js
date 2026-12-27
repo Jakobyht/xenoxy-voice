@@ -1,6 +1,7 @@
 // The same bounded read-only lookup runs offline and in the voice bridge.
 export const lifeDomains = ['health','agency','relationships','spirituality']
 export const lenses = {
+  name: 'Anrede',
   want: 'Wunsch',
   choice: 'Entscheidung',
   resource: 'Spielraum',

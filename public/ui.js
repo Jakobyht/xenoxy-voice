@@ -31,6 +31,7 @@ const caption = (s) => '<div class="kicker">' + s + '</div>'
 const details = (title, body) =>
   '<details><summary>' + title + '</summary>' + body + '</details>'
 const names = {
+  name: 'Anrede',
   want: 'Wunsch',
   choice: 'Entscheidung',
   resource: 'Möglichkeit',
@@ -64,7 +65,10 @@ function error(t){
     el.append(dismiss)
   }
 }
-const local='xenoxy.call.v4', auth='xenoxy.hour.v1', challenge='xenoxy.pkce'
+// The fresh trial link leaves a previous two-call run intact in this tab.
+const fresh=new URL(location.href).searchParams.get('mira')==='1'
+const trialUrl=path=>path+(fresh?'?mira=1':'')
+const local=fresh?'xenoxy.mira.v1':'xenoxy.call.v4', auth='xenoxy.hour.v1', challenge='xenoxy.pkce'
 let access, expiry, processing, emit, pending, stopAt, active=false
 live=true
 state={mode:'live',sessions:[]}
@@ -97,7 +101,7 @@ async function connectAccount(){
     const digest=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)))
     sessionStorage.setItem(challenge,JSON.stringify({verifier,until:Date.now()+900000}))
     const url=new URL('https://openrouter.ai/auth')
-    url.search=new URLSearchParams({callback_url:location.origin+location.pathname,code_challenge:digest,code_challenge_method:'S256',limit:'1.00',expiration:'1-hour',key_label:'Xenoxy'})
+    url.search=new URLSearchParams({callback_url:location.origin+trialUrl(location.pathname),code_challenge:digest,code_challenge_method:'S256',limit:'1.00',expiration:'1-hour',key_label:'Xenoxy'})
     location.assign(url)
   }catch{error('Bitte in Safari oder Chrome öffnen und Tabspeicher erlauben.')}
 }
@@ -114,13 +118,13 @@ function act(action,form={}){
     const s=state.sessions.at(-1),a=state.sessions[0]
     if(action==='erase'){
       state.sessions=[]
-      history.replaceState(null,'','/a')
+      history.replaceState(null,'',trialUrl('/a'))
     }else if(action==='reference'){
       setReference(s,form.points)
       if(s.notes)s.phase='review'
     }else if(action==='grade'){
       grade(s,{...form,target:s.id==='B'?a.target:form.target},a.cards||[])
-      if(a.target)history.replaceState(null,'','/b')
+      if(a.target)history.replaceState(null,'',trialUrl('/b'))
     }
     save();render()
   }catch{error('Bitte prüfe deine Angaben und erlaube den Tabspeicher.')}
@@ -162,7 +166,7 @@ function finish(reason){
   pending=null
   if(!s.words.length){
     render()
-    if(['Gespräch beendet.','Session ended.'].includes(reason))return
+    if(['Gespräch beendet.','Session ended.','Trial time reached.'].includes(reason))return
     error(s.ready ? reason+' Kein vollständiger Beitrag. Es wurde keine Dokumentation erstellt.' : reason)
     return
   }
@@ -172,7 +176,7 @@ function finish(reason){
 }
 async function boot(){
   const code=new URL(location.href).searchParams.get('code')
-  history.replaceState(null,'',location.pathname)
+  history.replaceState(null,'',trialUrl(location.pathname))
   try{
     state=JSON.parse(sessionStorage.getItem(local)||'null')||state
     access=JSON.parse(sessionStorage.getItem(auth)||'null')
@@ -352,17 +356,17 @@ function start(id) {
   const ready=valid()
   page('<section class="room"><div class="top"><a href="/" class="wordmark">Xenoxy <small>Gespräch '+id+'</small></a>'+
     circle('info','info','Details, Kosten und Datenschutz')+'</div><div class="center">'+orb+
-    '<h1>'+(again?'Wo möchtest du anknüpfen?':'Was beschäftigt dich heute?')+'</h1>'+
-    '<p class="tagline">'+(again?'Mit deinen freigegebenen Notizen':'Ohne Vorwissen')+' · 2 Minuten</p></div>'+
+    '<h1>'+(again?'Wo möchtest du anknüpfen?':'Hi, ich bin Mira.')+'</h1>'+
+    '<p class="tagline">'+(again?'Mit deinen freigegebenen Notizen':'Dein erstes Gespräch')+' · 2 Minuten</p></div>'+
     '<div class="under">'+(ready?btn('start',icon('voice')+'Gespräch starten')+
     '<p class="small">'+(access.direct?(again?'Audio, Transkript und freigegebene Notizen':'Audio und Transkript')+' an OpenAI':'Audio und Gesprächsdaten über OpenRouter an OpenAI')+
     ' · ca. 0,04–0,20 USD<br>Notizen entstehen nach dem Gespräch.</p>':
     '<p>Der Mac ist gerade nicht erreichbar.</p>'+btn('recheck','Erneut verbinden'))+
     '<p id="network" role="status"></p></div></section>'+
     '<dialog id="about" aria-label="Gesprächsdetails"><button id="dismiss" class="close" aria-label="Schließen">'+icon('close')+'</button>'+
-    '<h2>Gespräch '+id+'</h2><p>Sprich einfach los, auch wenn Xenoxy gerade spricht. Mit dem Mikrofon pausierst du. Mit × legst du auf.</p>'+
+    '<h2>Gespräch '+id+'</h2><p>Sprich einfach los, auch wenn Xenoxy gerade spricht. Tippe die Kugel an, damit Mira nur zuhört. Nochmal tippen schaltet die Antworten wieder ein. Mit dem Mikrofon pausierst du. Mit × legst du auf.</p>'+
     (again?'<p>Sprich ein Thema aus A an, ohne die Einzelheit deiner Zielkarte '+esc(a.target)+' zu verraten.</p>'+details('Gespräch A und freigegebene Karten',summary(a)+cardList(a.cards)):
-    '<p>Erzähle von einem Moment, der dir im Kopf geblieben ist. Nach dem Gespräch prüfst du die Notizen und entscheidest, welche im zweiten Gespräch verfügbar sind.</p>')+
+    '<p>Mira ist die KI von Xenoxy. Ein Spitzname reicht. Du kannst die Frage auch überspringen. Sag „Hör einfach zu“, wenn du in Ruhe erzählen willst. Mit „Was denkst du?“ gibst du Mira das Wort zurück. Nach dem Gespräch prüfst du die Notizen und entscheidest, welche im zweiten Gespräch verfügbar sind.</p>')+
     details('Wie der Versuch funktioniert','<p>A soll mindestens zwei von drei eigenen Kernpunkten erfassen, mindestens 80 % richtig wiedergeben und keine falsche Behauptung enthalten. In B zählt, ob Xenoxy eine Karte sinnvoll nutzt, bevor du das Detail verrätst.</p>')+
     disclosure()+'<p class="hint">A und B im selben Tab öffnen. Der Verlauf bleibt in diesem Tab bis zum Löschen oder Schließen. Dein Browser kann Tabs wiederherstellen.</p>'+
     (rtc?details('Andere Verbindung','<p>Bei Verbindungsproblemen kann auch das Audio über den Mac laufen.</p>'+btn('backup','Über den Mac sprechen','')):'')+
@@ -402,6 +406,15 @@ function call(id,mode) {
     '<div id="status" role="status"></div><div class="captions" id="captions" hidden><p id="spoken"></p><p id="heard"></p></div></div>'+
     '<div class="under"><div class="controls">'+circle('pause','mic','Mikrofon ausschalten')+
     circle('stop','close','Gespräch beenden')+'</div><span id="mic"></span></div></section>')
+  const globe=$('globe')
+  globe.setAttribute('role','button')
+  globe.tabIndex=0
+  on('globe',()=>{
+    if(trial?.state.ready&&!trial.state.paused)trial.listen(!trial.state.quiet)
+  })
+  globe.onkeydown=e=>{
+    if(e.key===' '||e.key==='Enter'){e.preventDefault();globe.click()}
+  }
   $('cc').setAttribute('aria-pressed','false')
   on('cc',()=>{
     $('captions').hidden=!$('captions').hidden
@@ -411,17 +424,23 @@ function call(id,mode) {
     'Requesting microphone access':['Mikrofonfreigabe …','setup'],
     'Connecting via OpenRouter':['Verbinden …','setup'],
     Listening:['Ich höre zu','listening'],
+    Quiet:['Ich höre zu. Sag „Was denkst du?“, wenn du bereit bist.','listening'],
     Thinking:['Einen Moment …','thinking'],
     'Listening to you':['Ich höre zu','hearing'],
     'Checking your words':['Einen Moment …','thinking'],
-    'Xenoxy speaking':['Xenoxy spricht','talking'],
+    'Xenoxy speaking':['Mira spricht','talking'],
     'Paused · Mic off':['Pausiert','paused']
   }
   const render=s=>{
     $('mic').classList.toggle('on',s.mic)
     $('mic').textContent=s.mic?'Mikrofon an':'Mikrofon aus'
     $('clock').textContent=s.ready?Math.floor(s.remaining/60)+':'+String(s.remaining%60).padStart(2,'0'):''
-    const [label,state]=translations[s.status]||[s.status,'setup']
+    globe.setAttribute('aria-pressed',String(!!s.quiet))
+    globe.setAttribute('aria-disabled',String(!s.ready||s.paused))
+    globe.setAttribute('aria-label',s.quiet?'Antworten einschalten':'Nur zuhören')
+    const [label,state]=s.quiet&&!s.paused
+      ? ['Ich höre nur zu. '+ 'Tippe für Antworten auf die Kugel.','hearing']
+      : translations[s.status]||[s.status,'setup']
     if($('status').textContent!==label)$('status').textContent=label
     $('globe').dataset.state=state
     $('spoken').textContent=s.paused?'':s.caption
@@ -527,6 +546,7 @@ function review(s) {
                 opt('partial', 'Teilweise oder zu allgemein') +
                 opt('wrong', 'Falsch oder unbelegt'),
             ) +
+            (n.kind==='name'?'<label>Rufname korrigieren (optional)<input autocomplete="off" id="fixName'+i+'" maxlength="32" placeholder="'+esc(n.text)+'"></label>':'') +
             select(
               'point' + i,
               'Welchen Kernpunkt trifft sie?',
@@ -616,7 +636,7 @@ function review(s) {
       opt('', 'Keine Zielkarte · nur A auswerten') +
       s.notes
         .map((n, i) =>
-          $('share' + i).checked ? opt(n.id, n.id + ' · ' + n.text) : '',
+          $('share' + i).checked ? opt(n.id, n.id + ' · ' + ($('fixName'+i)?.value.trim()||n.text)) : '',
         )
         .join('')
     if ([...$('target').options].some((o) => o.value === old))
@@ -627,8 +647,14 @@ function review(s) {
       rating = $('rating' + i)
     share.disabled = true
     share.onchange = options
+    const fix=$('fixName'+i)
+    if(fix)fix.oninput=()=>{
+      if(fix.value.trim()&&fix.value.trim()!==n.text)rating.value='wrong'
+      rating.onchange()
+    }
     rating.onchange = () => {
-      share.disabled = rating.value !== 'yes'
+      const updated=fix?.value.trim()
+      share.disabled = rating.value !== 'yes' && !(updated && updated!==n.text)
       if (share.disabled) share.checked = false
       options()
     }
@@ -638,9 +664,12 @@ function review(s) {
   on('grade', () => {
     const grades = s.notes.map((n, i) => ({
       rating: $('rating' + i).value,
+      correction:$('fixName'+i)?.value.trim()||'',
       share: $('share' + i).checked,
       point: Number($('point' + i).value),
     }))
+    if(grades.some((g,i)=>g.correction && (g.correction===s.notes[i].text||g.rating==='yes'||!/^\p{Lu}[\p{L}'’-]{0,31}$/u.test(g.correction))))
+      return error('Für eine Korrektur gib einen neuen Rufnamen mit großem Anfangsbuchstaben ein und bewerte die ursprüngliche Aussage.')
     if (
       grades.some((g) => !g.rating) ||
       !$('fit').value ||
@@ -707,7 +736,7 @@ function render() {
         cardList(a.cards) +
         btn('toB', 'Zu Gespräch B'),
     )
-    on('toB', () => location.assign('/b'))
+    on('toB', () => location.assign(trialUrl('/b')))
     return
   }
   if (
@@ -720,13 +749,13 @@ function render() {
         btn('toA', 'Zu Gespräch A') +
         btn('refresh', 'Stand prüfen', ''),
     )
-    on('toA', () => location.assign('/a'))
+    on('toA', () => location.assign(trialUrl('/a')))
     on('refresh', () => act('state'))
     return
   }
   if (!s) return start('A')
   if (s.id === 'B' || (s.phase === 'done' && s.target))
-    history.replaceState(null, '', '/b')
+    history.replaceState(null, '', trialUrl('/b'))
   if (s.phase === 'reference') return reference(s)
   if (s.phase === 'prepare') return prepare(s)
   if (s.phase === 'review') return review(s)

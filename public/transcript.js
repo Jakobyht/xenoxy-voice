@@ -9,8 +9,8 @@ export function transcript(session) {
     list.push({ role: 'coach', text: r.text })
     questions.set(r.after, list)
   }
-  for (const [index, { id, text }] of session.words.entries()) {
-    turns.push(...(questions.get(index) || []), { role: 'user', id, text })
+  for (const [index, { id, text, nameHint }] of session.words.entries()) {
+    turns.push(...(questions.get(index) || []), { role: 'user', id, text, ...(nameHint?{nameHint}:{}) })
   }
   turns.push(...(questions.get(session.words.length) || []))
   return turns

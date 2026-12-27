@@ -152,6 +152,7 @@ export class VoiceTrial {
       this.resuming = false
     }
   }
+  listen(enabled) { this.send({type:'quietMode',enabled}) }
   interrupt() {
     this.cut()
     this.send({ type: 'interrupt' })
@@ -251,6 +252,12 @@ export class VoiceTrial {
         break
       case 'processing':
         this.update({ status: 'Checking your words' })
+        break
+      case 'quietMode':
+        this.update({quiet:e.enabled})
+        break
+      case 'quiet':
+        this.update({status:'Quiet'})
         break
       case 'listening':
         this.update({ status: 'Listening' })

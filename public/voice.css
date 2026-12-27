@@ -60,3 +60,6 @@ body.voice header,body.voice footer {display:none}
   .room #status,.room h1{margin-top:1rem}.room .under{min-height:5rem}
   .room .controls {padding-bottom:0}.room .controls button{width:54px;height:54px}
 }
+.globe[role=button][aria-disabled=false] {cursor:pointer;touch-action:manipulation}
+.globe[aria-pressed=true] {outline:2px solid #6aa9eb;outline-offset:6px}
+.globe[aria-pressed=true] + #status {max-width:22rem;font-size:1.04rem;line-height:1.45}

@@ -33,6 +33,7 @@ export function logEvents(s, clock = Date.now) {
       s.words.push({
         id: s.id + 'U' + (s.words.length + 1),
         text: e.text,
+        ...(e.nameHint?{nameHint:e.nameHint}:{}),
         ms: ms(),
       })
     if (e.type === 'thinking')
@@ -86,16 +87,19 @@ export function grade(s, form, prior = []) {
       form.fit <= 5 &&
       short(form.comment, 500),
   )
-  const grades = form.grades.map((g) => {
+  const grades = form.grades.map((g,i) => {
+    const correction=g.correction || ''
+    if(correction)insist(s.notes[i].kind==='name'&&typeof correction==='string'&&
+      /^\p{Lu}[\p{L}'’-]{0,31}$/u.test(correction)&&correction!==s.notes[i].text&&g.rating!=='yes')
     insist(
       ['yes', 'partial', 'wrong'].includes(g.rating) &&
         typeof g.share === 'boolean' &&
-        (!g.share || g.rating === 'yes') &&
+        (!g.share || g.rating === 'yes'||correction) &&
         Number.isInteger(g.point) &&
         g.point >= 0 &&
         g.point <= s.points.length,
     )
-    return { rating: g.rating, share: g.share, point: g.point }
+    return { rating: g.rating, share: g.share, point: g.point,...(correction?{correction}:{}) }
   })
   const matches = grades.filter((g) => g.rating === 'yes')
   const hits = new Set(matches.map((g) => g.point).filter(Boolean)).size
