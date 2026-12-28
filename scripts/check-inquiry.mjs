@@ -72,8 +72,9 @@ for(const rtc of [true,false]){
     bridge(client,up,'',{study:true,rtc,cards:allow?a.cards:a.cards.slice(0,1),prepared})
     up.emit({type:'session.created',session:{model:MODEL}})
     up.emit({type:'session.updated',session:up.messages.at(-1).session})
-    const instructions=up.messages.at(-1).response.instructions
-    assert.equal(instructions.includes(result.question),allow)
+    assert(!Object.hasOwn(up.messages.at(-1).response,'instructions'))
+    const memory=up.messages.find(e=>e.item?.type==='function_call_output')
+    assert.equal(memory?JSON.parse(memory.item.output).reviewedQuestion:undefined,allow?result.question:undefined)
     assert.equal(client.messages.some(e=>e.name==='approved_question'),allow)
     assert(!JSON.stringify(up.messages).includes('Vielleicht'))
     client.emit({type:'end'})

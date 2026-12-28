@@ -87,7 +87,7 @@ async function api(path,payload,key){
 async function turn(m,key){
   const cards=priorFor(m)
   check(m.paidTrial===true && Array.isArray(m.history) && m.history.length<=25 && JSON.stringify(m.history).length<24000)
-  const messages=[{role:'system',content:studyPolicy(cards.length>0)+' Speak German unless asked otherwise. Use plain spoken language, no markdown. Output one short reply.'}]
+  const messages=[{role:'system',content:studyPolicy()}]
   for(const entry of m.history){
     check(['user','coach'].includes(entry.role)&&typeof entry.text==='string')
     messages.push({role:entry.role==='coach'?'assistant':'user',content:entry.text})
