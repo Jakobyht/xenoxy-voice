@@ -152,6 +152,7 @@ active.up.emit({type:'response.done',response:{id:'query',status:'completed',out
 assert.match(active.request().instructions,/previous tool result/)
 assert.match(active.request().instructions,/Choose one open question/)
 assert.match(active.request().instructions,/Pick one detail/)
+assert.match(active.request().instructions,/Let the questions develop/)
 assert.deepEqual(active.s.reads.at(-1).ids,['A2'])
 active.respond()
 active.say('Das stimmt nicht, meine Schwester war gar nicht dabei.')
@@ -170,7 +171,14 @@ for (const request of ['Frag mich was.', 'Kannst du mir eine Frage stellen?', 'S
   assert.equal(move.save,false,request)
 }
 const questions=connect()
-assert.match(questions.up.messages[0].session.instructions,/ASK ONE NEW QUESTION/)
+const policy=questions.up.messages[0].session.instructions
+const core=policy.split('\n\nYou are Xenoxy')[0]
+assert.match(core,/^You are Mira: curious, reflective/)
+assert.match(core,/underlying psychological reasons/)
+assert.match(core,/Let the questions develop. Skip anything they already answered/)
+assert.match(core,/Go deeper only when they give you something specific to explore/)
+assert.match(policy,/Never assume a hidden motive/)
+assert.match(policy,/Ask one question at a time/)
 questions.respond()
 for(const phrase of ['Ich heiße Lena.', 'Ich will auftreten.', 'Ja.', 'Was mir fehlt ist der Mut.', 'Gestern habe ich wieder abgesagt.', 'Frag mich was.']){
   questions.say(phrase)
@@ -213,6 +221,12 @@ function roundTrip(call,words,rule){
   call.say(words)
   const prompt=call.request().instructions
   assert.match(prompt,rule,words)
+  assert.doesNotMatch(prompt,/12 (?:words|Wörter)|zwölf Wörter|twelve words|Beginne direkt mit dem Fragewort|Begin with the question word/i)
+  if(/small moment today|kleinen Erlebnis von heute/.test(prompt)){
+    assert.doesNotMatch(prompt,/true motives/)
+  }else{
+    assert.ok(prompt.startsWith(core),words)
+  }
   assert.doesNotMatch(prompt,/autonomy|ambivalence|intrinsisch|extrinsisch|current wish|aktuell.*Wunsch/i)
   return prompt
 }
