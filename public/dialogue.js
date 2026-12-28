@@ -18,14 +18,43 @@ export function preferredName(text,invited=false){
     /^(?:nope|gut|super|schlecht|heute|müde|fertig|bereit|test|schön|good|fine|great|tired|sorry|warum|why|was|what|weiter|stopp|pause|warte|klar|englisch|deutsch|english|german|privat|spielen|zuhören|sprechen)$/i.test(name))return ''
   return name
 }
-export function dialogue(returning=false){
+// Short-lived cues for the next question only. Never store these as facts.
+// A completed turn alone is no evidence for a deeper interpretation.
+const statedAim=/\b(?:ich (?:will|möchte|würde (?:gern|gerne)|wünsche mir)|mein (?:größtes |wichtigstes )?(?:ziel|vorsatz) ist|i (?:want to|hope to|would like to)|i'd (?:love|like) to|my (?:main )?goal is) (?!nicht\b|nur (?:testen|mal hören)\b|just (?:test|check)\b)\S+/
+const explanation=/\b(?:weil|damit|denn ich|um .+ zu|das bedeutet mir|mir ist wichtig|because|so (?:that )?i|it matters to me) \S+/
+const otherExpectation=/\b(?:(?:eltern|mutter|vater|mama|papa|alle|andere|familie|freunde) (?:(?:das |es |das von mir |es von mir )?(?:will|wollen|möchte|möchten|erwarten|erwartet)|sagen|sagt|finden|findet)|(?:parents|mother|father|dad|mom|mum|everyone|others|friends|family) (?:wants?|expects?|says?|thinks?)|von mir erwartet|beeindrucken|expected of me|impress (?:them|my))\b/
+const newThread=/^(?:korrektur|das stimmt nicht|das ist falsch|that's wrong|correction|that isn't true|übrigens|by the way|eigentlich doch nicht|ich habe es mir anders überlegt|i changed my mind)\b/
+function nextFocus(last,s,thin){
+  if(thin)return 'moment'
+  if(newThread.test(s))return 'detail'
+  const aim=statedAim.test(s)
+  const explained=explanation.test(s)
+  const others=otherExpectation.test(s)
+  // Limit the link to an earlier goal to the very next substantive answer.
+  if(aim){
+    if(others&&explained)return 'choice'
+    return explained?'example':'reason'
+  }
+  if(last==='bridge')return explained?'detail':'possibleGoal'
+  if(last==='reason')return others?'choice':'example'
+  if(last==='detail')return 'bridge'
+  return 'detail'
+}
+export function dialogue(returning=false,now=()=>new Date()){
+  let focus=''
+  function follow(s,thin){
+    focus=nextFocus(focus,s,thin)
+    const date=now()
+    const yearEnd=focus==='bridge'&&date.getMonth()===11&&date.getDate()>=26
+    return {focus,...(yearEnd?{yearEnd:true}:{})}
+  }
   let invited=!returning, quiet=false, greeted=false, lang='de'
   let previous='', lastThin=false
   const line=(de,en)=>({mode:'line',line:lang==='en'?en:de,save:false})
   const silent=(save=false)=>({mode:'listen',save})
   return {
     get quiet(){return quiet},
-    setQuiet(value){quiet=value},
+    setQuiet(value){if(value)focus='';quiet=value},
     get language(){return lang},
     open(name){
       if(!returning)return line('Hi, ich bin Mira. Wie darf ich dich nennen?','Hi, I’m Mira. What should I call you?')
@@ -36,15 +65,16 @@ export function dialogue(returning=false){
       if(/\b(?:hello|i|i'm|my|you|your|it's|let's|let|we|please|english|today|me|this|that|what|how)\b/.test(s))lang='en'
       if(/\b(?:ich|wir|mir|du|mich|mein|bitte|deutsch|heute|hallo|wie|heiße|heisse)\b/.test(s))lang='de'
       if(listen.test(s)||/^(?:\p{L}{1,5} )?(?:einfach|nur|einfach nur) zu$/u.test(s)){
-        quiet=true
+        focus='';quiet=true
         return {...silent(),quiet:true}
       }
       if(/^(?:please |bitte )?(?:stop asking|hör auf (?:zu )?(?:fragen|bohren)|frag mich (?:bitte )?(?:nichts|nicht weiter)|stell mir (?:bitte )?keine fragen|don't ask me anything)\b/.test(s)){
-        quiet=true
+        focus='';quiet=true
         return {...silent(),quiet:true}
       }
+      if(newThread.test(s))focus=''
       if(!change.test(s)&&inviteQuestions.test(s)&&!/(?:\bnicht\b|\bkeine?\b|\bnothing\b|\bdo not\b)/.test(s)){
-        invited=false;quiet=false;lastThin=false;previous=''
+        focus='';invited=false;quiet=false;lastThin=false;previous=''
         return {mode:'explore',save:false}
       }
       if(quiet){
@@ -57,7 +87,7 @@ export function dialogue(returning=false){
         return {mode:'invite',save:false}
       }
       if(change.test(s)||/^(?:skip|pass|weiter|überspringen|enough|i'd rather not)$/.test(s)){
-        invited=false;previous='';lastThin=false
+        focus='';invited=false;previous='';lastThin=false
         if(/(?:keine fragen|stop asking|no (?:more )?questions)/.test(s))return silent()
         if(/(?:talk about|ask me about|lieber über|stattdessen über|reden wir über) (?!something else|was anderes|etwas anderes|that|this|it|das thema)\S+/.test(s)){
           return {mode:'chosen',save:false}
@@ -71,12 +101,14 @@ export function dialogue(returning=false){
       }
       if(/^(?:ich weiß nicht|weiß nicht|keine ahnung|nichts|nothing|i don't know|not really|not much|nicht wirklich|eigentlich nichts|mehr gibt es dazu nicht|das war's dazu|that's about it|that's all about that)$/.test(s)){
         invited=false
+        focus=''
         if(lastThin)return silent()
         lastThin=true
         return {mode:'pivot',save:false}
       }
-      if(s==='nein danke'||s==='no thanks')return silent()
+      if(s==='nein danke'||s==='no thanks'){focus='';return silent()}
       if(/^(?:ja|ja genau|genau|nein|yes|no|exactly|yeah|right)$/.test(s)){
+        focus=''
         if(lastThin)return {mode:'pivot',save:false}
         lastThin=true;invited=false
         return {mode:'explore',save:false}
@@ -87,7 +119,7 @@ export function dialogue(returning=false){
       const name=preferredName(text,invited)
       const introduction=invited
       invited=false
-      if(name && !/\b(?:und|and)\b/i.test(s) && !/[.!?]\s+\p{L}/u.test(text.trim())){
+      if(name && !statedAim.test(s) && !/\b(?:und|and)\b/i.test(s) && !/[.!?]\s+\p{L}/u.test(text.trim())){
         return {mode:introduction?'invite':'correctName',save:true,name}
       }
       if(/(?:\b(?:und dann|und|aber|weil|also dann|zum beispiel|weil ich|and|but|because|and then|for example)|\.\.\.|…)$/i.test(text.trim().replace(/[,.!?]$/,'')))return silent(true)
@@ -97,8 +129,8 @@ export function dialogue(returning=false){
       const thin=/^(?:gut|ganz gut|super|schön|ganz schön|ganz normal|okay soweit|good|great|pretty good|fine|not bad|same as usual|wie immer|nicht viel)$/.test(s)
       const exhausted=repeated||(lastThin&&thin)
       lastThin=thin
-      if(exhausted)return {mode:'pivot',save:false}
-      return {mode:thin&&introduction?'invite':'explore',save:true,...(name?{name}:{})}
+      if(exhausted){focus='';return {mode:'pivot',save:false}}
+      return {mode:thin&&introduction?'invite':'explore',save:true,...follow(s,thin),...(name?{name}:{})}
     }
   }
 }

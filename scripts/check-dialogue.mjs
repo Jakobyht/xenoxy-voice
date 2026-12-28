@@ -38,9 +38,9 @@ class Port{
   emit(event){this.events.message(JSON.stringify(event),false)}
   close(){this.readyState=3}
 }
-function connect(cards=[]){
+function connect(cards=[],prepared){
  const client=new Port(),up=new Port(),s=sessionFor(cards.length?'B':'A')
- service.bridge(client,up,'',{study:true,rtc:true,cards,observe:logEvents(s)})
+ service.bridge(client,up,'',{study:true,rtc:true,cards,prepared,observe:logEvents(s)})
  up.emit({type:'session.created',session:{model:service.MODEL}})
  up.emit({type:'session.updated',session:up.messages.at(-1).session})
  let id=0
@@ -63,7 +63,9 @@ a.say('Hi!')
 assert.match(a.request().instructions,/Ich höre dich/)
 a.respond()
 a.say('Ich heiße Lena.')
-assert.match(a.request().instructions,/aktuell.*Wunsch/);assert.match(a.request().instructions,/Lena/)
+assert.match(a.request().instructions,/kleinen Erlebnis von heute/)
+assert.doesNotMatch(a.request().instructions,/Wunsch|Ziel|Motiv|extern|intern/i)
+assert.match(a.request().instructions,/Lena/)
 assert.doesNotMatch(a.request().instructions,/Wie war dein Tag|how was your day/i)
 a.respond()
 a.say('Nein, lass uns das Thema wechseln. Stell mir eine bessere Frage.')
@@ -149,6 +151,7 @@ active.up.emit({type:'response.done',response:{id:'query',status:'completed',out
 }]}})
 assert.match(active.request().instructions,/previous tool result/)
 assert.match(active.request().instructions,/Choose one open question/)
+assert.match(active.request().instructions,/Pick one detail/)
 assert.deepEqual(active.s.reads.at(-1).ids,['A2'])
 active.respond()
 active.say('Das stimmt nicht, meine Schwester war gar nicht dabei.')
@@ -203,3 +206,53 @@ missed.say('Frag weiter.')
 assert.match(missed.request().instructions,/Stell jetzt genau eine kurze/)
 missed.client.emit({type:'end'})
 console.log('PASS empty voice output surfaces a recovery hint without an automatic retry')
+
+// Inspect the actual response.create instructions. No generated speech or data leaves the test.
+function roundTrip(call,words,rule){
+  call.respond()
+  call.say(words)
+  const prompt=call.request().instructions
+  assert.match(prompt,rule,words)
+  assert.doesNotMatch(prompt,/autonomy|ambivalence|intrinsisch|extrinsisch|current wish|aktuell.*Wunsch/i)
+  return prompt
+}
+const first=connect()
+roundTrip(first,'Ich heiße Lena.',/kleinen Erlebnis von heute/)
+roundTrip(first,'Beim Backen mit Paul musste ich lachen.',/what made that particular moment fun/)
+roundTrip(first,'Er hat den Teig bis an die Decke geschleudert.',/If the moment is understood/)
+roundTrip(first,'Ich möchte dieses Jahr einen Halbmarathon laufen.',/what draws them to it/)
+roundTrip(first,'Weil mein Vater will, dass wir zusammen laufen.',/if that person had no opinion/)
+roundTrip(first,'Anderes Thema bitte.',/Leave the previous subject/)
+first.client.emit({type:'end'})
+const second=connect()
+roundTrip(second,'My name is Lena.',/one small moment today/)
+roundTrip(second,'I want to learn drums because I love the sound.',/let it stand/)
+roundTrip(second,'My dad wants a new car.',/Pick one detail/)
+second.client.emit({type:'end'})
+const abstract=connect(consent(true),{automatic:true,question:'Ist dein Wunsch intrinsisch oder extrinsisch motiviert?',refs:['A2']})
+assert.doesNotMatch(abstract.request().instructions,/intrinsisch|extrinsisch/)
+assert.match(abstract.request().instructions,/Erlebnis von heute/)
+abstract.client.emit({type:'end'})
+for(const [month,day,end] of [[11,25,false],[11,28,true],[0,2,false],[6,30,false]]){
+  const d=dialogue(false,()=>new Date(2026,month,day))
+  d.hear('Lena.')
+  assert.equal(d.hear('Gut.').focus,'moment')
+  assert.equal(d.hear('Ich war beim Training.').focus,'detail')
+  const change=d.hear('Wir haben nachher zusammen gekocht.')
+  assert.equal(change.focus,'bridge')
+  assert.equal(Boolean(change.yearEnd),end)
+  assert.equal(d.hear('Einen Marathon.').focus,'possibleGoal')
+}
+for(const reset of ['Anderes Thema.', 'Korrektur, so meinte ich das nicht.', 'Ich weiß nicht.', 'Just listen.']){
+  const d=dialogue()
+  assert.equal(d.hear('I want to sing.').focus,'reason')
+  d.hear(reset)
+  if(d.quiet)d.hear('Your turn.')
+  assert.notEqual(d.hear('My parents want a new sofa.').focus,'choice')
+}
+assert.equal(dialogue().hear('Ich heiße Lena, ich möchte Klavier lernen.').focus,'reason')
+assert.equal(dialogue().hear('Ich möchte Klavier lernen, weil meine Eltern es erwarten.').focus,'choice')
+const aim=dialogue()
+assert.equal(aim.hear('I want to go to university.').focus,'reason')
+assert.equal(aim.hear('My mother expects it of me.').focus,'choice')
+console.log('PASS everyday opening, adjacent story, earned depth, plain language, reset, seasonal context and return call')
