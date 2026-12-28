@@ -3,6 +3,7 @@ import {validateCards} from './memory.js'
 import {inquiryInput,inquiryResult} from './inquiry.js'
 import {preferredName} from './dialogue.js'
 
+export const timingKey='xenoxy.timing.v1'
 export const memoryKey='xenoxy.voice.v2'
 const clean=()=>({cards:[],returning:false,question:null})
 const factKinds=['name','choice','resource','constraint','want','clarification','style']
@@ -80,11 +81,19 @@ export function continuity({store,legacyKey,request,warn=()=>{}}){
     const prepared=question?.refs?.every(id=>cards.some(c=>c.id===id))?question:null
     return {cards,returning,prepared}
   }
+  // One local transcript, separate from the model's memory packet. A pause
+  // is an observation with unknown cause. Never turn it into a profile claim.
+  function saveTiming(timeline){
+    try{
+      store.removeItem(timingKey)
+      store.setItem(timingKey,JSON.stringify(timeline))
+    }catch{warn('Das Transkript konnte nicht im Tab gespeichert werden.')}
+  }
   function erase(){
     generation++;sequence++
     controller.abort();controller=new AbortController()
     state=clean();queue=Promise.resolve()
-    for(const k of [memoryKey,'xenoxy.mira.v1','xenoxy.call.v4']){
+    for(const k of [timingKey,memoryKey,'xenoxy.mira.v1','xenoxy.call.v4']){
       try{store.removeItem(k)}catch{warn('Löschen im Browser fehlgeschlagen.')}
     }
   }
@@ -125,5 +134,5 @@ export function continuity({store,legacyKey,request,warn=()=>{}}){
     })
     return queue
   }
-  return {context,finish,erase,consume}
+  return {context,finish,erase,consume,saveTiming}
 }

@@ -9,8 +9,8 @@ function port(send,close){
     emit(name,...args){events.get(name)?.(...args)}}
 }
 export class RTCTrial {
-  constructor({render,finish,observe}){
-    Object.assign(this,{render,finish,observe,epoch:0})
+  constructor({render,finish,observe,timing}){
+    Object.assign(this,{render,finish,observe,timing,epoch:0})
     this.state={status:'Requesting microphone access',mic:false,paused:false,caption:'',words:[],remaining:120,turn:0}
     render(this.state)
   }
@@ -23,6 +23,7 @@ export class RTCTrial {
     if(this.stopped||document.hidden||token!==this.epoch){stream.getTracks().forEach(t=>t.stop());return false}
     this.track=stream.getAudioTracks()[0]
     this.track.enabled=false
+    this.timing?.tap('user',stream)
     this.track.onended=()=>this.stop('Mikrofon getrennt.')
     return stream
   }
@@ -39,14 +40,19 @@ export class RTCTrial {
       pc.ontrack=event=>{
         if(this.stopped)return
         player.srcObject=event.streams[0]||new MediaStream([event.track])
+        this.timing?.tap('coach',player.srcObject)
         player.play().catch(()=>this.stop('Audio blockiert. Bitte in Safari oder Chrome öffnen.'))
       }
       pc.onconnectionstatechange=()=>{
+        if(pc.connectionState==='disconnected')this.timing?.boundary()
         if(['closed','failed'].includes(pc.connectionState))this.stop('Sprachverbindung beendet.')
       }
       this.sender=pc.addTrack(this.track,stream)
       const dc=this.dc=pc.createDataChannel('oai-events')
-      dc.onmessage=event=>this.up?.emit('message',event.data,false)
+      dc.onmessage=event=>{
+        this.timing?.receive(event.data)
+        this.up?.emit('message',event.data,false)
+      }
       dc.onclose=dc.onerror=()=>this.stop('Sprachverbindung unterbrochen.')
       dc.onopen=()=>{
         if(this.stopped)return
@@ -77,6 +83,7 @@ export class RTCTrial {
     if(e.type==='end')return this.stop(e.reason)
     if(e.type==='ready'){
       clearTimeout(this.timer)
+      this.timing?.ready()
       this.track.enabled=true
       if(this.pc.getStats)this.meter=setInterval(async()=>{
         if(this.measuring||this.stopped||this.state.paused)return
@@ -113,6 +120,7 @@ export class RTCTrial {
   pause(remote=false){
     if(this.stopped||this.state.paused)return
     if(!this.state.ready)return this.stop()
+    this.timing?.pause()
     this.release();this.level=0;this.player.muted=true
     this.update({paused:true,mic:false,caption:'',status:'Paused · Mic off'})
     if(!remote)this.send('pause')
@@ -125,6 +133,7 @@ export class RTCTrial {
       await this.sender.replaceTrack(this.track)
       if(this.stopped||document.hidden){this.release();return}
       this.track.enabled=true
+      this.timing?.resume()
       this.update({paused:false,mic:true,status:'Listening'})
       this.send('resume')
     }catch{this.stop('Mikrofon nicht verfügbar.')}
@@ -139,6 +148,8 @@ export class RTCTrial {
     this.client?.emit('close')
     if(this.player){this.player.srcObject=null;this.player.remove()}
     this.dc?.close();this.pc?.close()
-    this.finish(reason)
+    let timeline
+    try{timeline=this.timing?.finish()}catch{/* A timing failure must not block hangup. */}
+    this.finish(reason,timeline)
   }
 }

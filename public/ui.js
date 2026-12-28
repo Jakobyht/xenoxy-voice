@@ -1,3 +1,4 @@
+import {callTiming} from './timing.js'
 import {RTCTrial} from './rtc.js'
 import {VoiceTrial} from './live.js'
 import {animateOrb} from './orb.js'
@@ -49,14 +50,15 @@ function home(message=''){
     '<div class="center">'+orb+'<h1>Mira</h1></div>'+
     '<div class="under"><button id="start" type="button" disabled>'+icon('voice')+'<span>Mit Mira sprechen</span></button>'+
     '<p role="status" id="network"></p>'+
-    '<p class="small">OpenAI verarbeitet beim Start Sprache und Text für das Gespräch, Erinnerungen und Folgefragen. Es fallen API-Kosten an.</p></div></section>'+
+    '<p class="small">OpenAI verarbeitet Sprache und Text für Gespräch und Folgefragen. Das letzte Transkript mit geschätzten Wortzeiten bleibt im Tab. Es fallen API-Kosten an.</p></div></section>'+
     '<dialog id="about" aria-labelledby="aboutTitle">'+circle('dismiss','close','Schließen')+
     '<h2 id="aboutTitle">Datenschutz und Kosten</h2>'+
     '<p>Mira ist eine KI. Tippe auf die Kugel, wenn sie nur zuhören soll. Das Mikrofonsymbol schaltet dich stumm. Mit × legst du auf.</p>'+
     '<p>OpenAI verarbeitet deine Stimme, das Transkript und frühere Aussagen. Nach dem Auflegen bereitet die KI eine mögliche Folgefrage vor. Falls Mira sich irrt, korrigiere sie im Gespräch.</p>'+
-    '<p>Xenoxy speichert kein Audio. Bis zu zehn Textausschnitte und eine Frage bleiben im Tab. Dein Browser kann ihn wiederherstellen. OpenAI kann Daten protokollieren.</p>'+
+    '<p>Xenoxy speichert kein Audio. Das letzte WebRTC-Transkript mit geschätzten Wortzeiten und Pausen bleibt in diesem Tab. Die Zeitangaben werden nicht an die KI weitergegeben.</p>'+
+    '<p>Bis zu zehn Textausschnitte und eine Frage bleiben im Tab. Dein Browser kann ihn wiederherstellen. OpenAI kann Daten protokollieren.</p>'+
     '<p>Der Anruf endet bei geschätzten 0,25 USD oder nach zwei Minuten Stille. Die Nachbereitung kostet bei kurzen Gesprächen geschätzt unter 0,03 USD extra. Tatsächliche Kosten können abweichen.</p>'+
-    '<button id="erase" class="erase">Erinnerungen in diesem Tab löschen</button></dialog>')
+    '<button id="erase" class="erase">Transkript und Erinnerungen löschen</button></dialog>')
   $('network').textContent=message||pendingWarning
   pendingWarning=''
   on('info',()=>$('about').showModal())
@@ -165,7 +167,11 @@ function call(id,mode,session,observe) {
   const Trial=mode==='webrtc'?RTCTrial:VoiceTrial
   trial = new Trial({
     render,
-    finish:reason=>finish(session,observe,reason),
+    timing:mode==='webrtc'?callTiming():null,
+    finish:(reason,timeline)=>{
+      if(timeline?.turns.length)memory.saveTiming(timeline)
+      finish(session,observe,reason)
+    },
     observe:e=>{
       if(e.type==='lookup'&&e.name==='next_question')memory.consume()
       observe(e)
