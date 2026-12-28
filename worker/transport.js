@@ -19,40 +19,44 @@ async function unsealPayload(key,id,payload){
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function device(env,m){
   const db=env.DB,now=Date.now()
-  check(env.XENOXY_LINK&&m.link===env.XENOXY_LINK)
+  const review=m.lane==='review'
+  const secret=review?env.XENOXY_REVIEW_LINK:env.XENOXY_LINK
+  check(secret&&m.link===secret)
+  if(review)check(['ping','selftest','take','finish','close'].includes(m.op))
+  const slot=review?'reviewer':'mac',phase=review?'review':'new',busy=review?'reviewing':'taken'
   if(m.op==='frames')return exchangeFrames(db,m,'voice')
   if(m.op==='measure')return exchangeFrames(db,m,'mic')
   if(m.op==='ping'||m.op==='selftest'){
-    const online=await available(db)
+    const online=await available(db,review)
     if(!online)return json({online:false})
     if(m.op==='selftest')return forward(env,'check',{sample:'Weekend'},online)
     return json({online:true,direct:online.direct===true,continuous:!!online.continuous,seconds:Math.floor((online.until-now)/1000)})
   }
   if(m.op==='finish'){
     check(typeof m.result==='string'&&m.result.length<65000)
-    await db.prepare("UPDATE xenoxy_transport SET payload=?,phase='done' WHERE phase='taken' AND id=? AND deadline>?").bind(m.result,m.id,now).run()
+    await db.prepare("UPDATE xenoxy_transport SET payload=?,phase='done' WHERE phase=? AND id=? AND deadline>?").bind(m.result,busy,m.id,now).run()
     return json({ok:true})
   }
   if(m.op==='close'){
-    await db.prepare('DELETE FROM xenoxy_transport').run()
+    await db.prepare('DELETE FROM xenoxy_transport WHERE id=? OR phase IN (?,?)').bind(slot,phase,busy).run()
     return json({ok:true})
   }
   check(m.op==='take'&&m.pub?.kty==='RSA'&&!m.pub.d&&m.remaining>0&&m.remaining<=3600000)
   if(m.renew){
     await db.batch([
       db.prepare('DELETE FROM xenoxy_transport WHERE deadline<=?').bind(now),
-      db.prepare("INSERT OR REPLACE INTO xenoxy_transport VALUES('mac','online',?,?)").bind(now+29000,JSON.stringify({pub:m.pub,until:now+m.remaining,direct:m.direct===true,continuous:m.continuous===true}))
+      db.prepare("INSERT OR REPLACE INTO xenoxy_transport VALUES(?,'online',?,?)").bind(slot,now+29000,JSON.stringify({pub:m.pub,until:now+m.remaining,direct:m.direct===true,continuous:m.continuous===true}))
     ])
   }
-  const row=await db.prepare("SELECT id,payload FROM xenoxy_transport WHERE phase='new' AND deadline>? ORDER BY deadline LIMIT 1").bind(now+30000).first()
+  const row=await db.prepare("SELECT id,payload FROM xenoxy_transport WHERE phase=? AND deadline>? ORDER BY deadline LIMIT 1").bind(phase,now+30000).first()
   if(!row)return json({idle:true})
-  const taken=await db.prepare("UPDATE xenoxy_transport SET payload='',phase='taken' WHERE id=? AND phase='new'").bind(row.id).run()
+  const taken=await db.prepare("UPDATE xenoxy_transport SET payload='',phase=? WHERE id=? AND phase=?").bind(busy,row.id,phase).run()
   return json(taken.meta.changes===1?row:{idle:true})
 }
-async function available(db){
-  const row=await db.prepare("SELECT payload FROM xenoxy_transport WHERE id='mac' AND deadline>?").bind(Date.now()).first()
+async function available(db,review=false){
+  const row=await db.prepare("SELECT payload FROM xenoxy_transport WHERE id=? AND deadline>?").bind(review?'reviewer':'mac',Date.now()).first()
   const mac=row&&JSON.parse(row.payload)
-  return mac?.until>Date.now()?mac:null
+  return mac?.until>Date.now()?{...mac,review}:null
 }
 async function forward(env,kind,data,mac){
   check(mac&&mac.until>Date.now())
@@ -63,7 +67,7 @@ async function forward(env,kind,data,mac){
   const payload=JSON.stringify({box,packet:await sealPayload(key,id,{kind,data})})
   check(payload.length<1800000)
   const deadline=Date.now()+44500
-  await db.prepare("INSERT INTO xenoxy_transport VALUES(?,'new',?,?)").bind(id,deadline,payload).run()
+  await db.prepare("INSERT INTO xenoxy_transport VALUES(?,?,?,?)").bind(id,mac.review?'review':'new',deadline,payload).run()
   try{
     for(let i=0;i<41&&Date.now()<deadline;i++){
       await delay(i<5?550:1100)

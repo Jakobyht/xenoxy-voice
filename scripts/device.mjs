@@ -15,7 +15,7 @@ delete process.env.OPENROUTER_API_KEY
 if(!apiKey)throw Error('Missing local provider')
 const stdin=createInterface({input:process.stdin,terminal:false})
 console.log('Listening for private transport settings')
-const {siteAccess,link,duration=3600000,continuous=false}=JSON.parse((await stdin[Symbol.asyncIterator]().next()).value)
+const {siteAccess,link,duration=3600000,continuous=false,lane='voice'}=JSON.parse((await stdin[Symbol.asyncIterator]().next()).value)
 stdin.close();process.stdin.pause()
 const source=readFileSync(new URL('../dist/server/index.js',import.meta.url),'utf8')+'\nexport {unsealPayload,sealPayload,bridge,MODEL,curate,priorFor,prepareInquiry,authorizedInquiry,decode}'
 const {unsealPayload,sealPayload,bridge:wire,MODEL,curate,priorFor,prepareInquiry,authorizedInquiry,decode}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -28,7 +28,7 @@ const started=Date.now(),end=started+Math.min(duration,3600000)
 const remaining=()=>continuous?3600000:Math.min(end-Date.now(),3600000)
 if(!continuous)setTimeout(()=>process.exit(0),remaining()+1000)
 async function post(m){
-  const response=await fetch(new URL('/api/device', process.env.XENOXY_ORIGIN),{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Xenoxy':'device','OAI-Sites-Authorization':'Bearer '+siteAccess},body:JSON.stringify({...m,link}),signal:AbortSignal.timeout(m.op==='frames'?3200:9000)})
+  const response=await fetch(new URL('/api/device', process.env.XENOXY_ORIGIN),{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Xenoxy':'device','OAI-Sites-Authorization':'Bearer '+siteAccess},body:JSON.stringify({...m,link,lane}),signal:AbortSignal.timeout(m.op==='frames'?3200:9000)})
   if(!response.ok)throw Error(String(response.status))
   return response.json()
 }
@@ -47,6 +47,7 @@ function allow(category,max){
 let speaking=false
 async function perform({kind,data}){
   if(kind==='check')return {ok:data.sample==='Weekend'}
+  if(lane==='review'&&!['notes','inquiry'].includes(kind))throw Error()
   if(remaining()<=0||!/^[A-Z]$/.test(data.id))throw Error()
   const run={}
   if(kind==='webrtc'&&direct&&!speaking){

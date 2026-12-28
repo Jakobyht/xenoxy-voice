@@ -9,7 +9,7 @@
     "ws": "8.23.1"
   },
   "scripts": {
-    "test": "node scripts/build.mjs && node scripts/test.mjs && node scripts/check-device.mjs && node scripts/check-stream.mjs && node scripts/check-direct.mjs && node scripts/check-rtc.mjs && node scripts/check-dialogue.mjs && node scripts/check-inquiry.mjs && node scripts/check-conversation.mjs && node scripts/check-timing.mjs",
+    "test": "node scripts/build.mjs && node scripts/test.mjs && node scripts/check-device.mjs && node scripts/check-stream.mjs && node scripts/check-direct.mjs && node scripts/check-rtc.mjs && node scripts/check-dialogue.mjs && node scripts/check-inquiry.mjs && node scripts/check-conversation.mjs && node scripts/check-timing.mjs && node scripts/check-history.mjs",
     "start": "node scripts/demo.mjs"
   }
 }

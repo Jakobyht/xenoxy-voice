@@ -1,11 +1,12 @@
 import {normalize} from './curator.js'
 import {validateCards} from './memory.js'
-import {inquiryInput,inquiryResult} from './inquiry.js'
+import {newBook,withdraw,applyReview} from './history.js'
+import {inquiryInput,inquiryResult,validateHypotheses} from './inquiry.js'
 import {preferredName} from './dialogue.js'
 
 export const timingKey='xenoxy.timing.v1'
 export const memoryKey='xenoxy.voice.v2'
-const clean=()=>({cards:[],returning:false,question:null})
+const clean=()=>({cards:[],returning:false,question:null,book:newBook(),pending:false})
 const factKinds=['name','choice','resource','constraint','want','clarification','style']
 const checked=c=>factKinds.includes(c.kind)&&['source','confirmed','correction'].includes(c.status)
 const same=(a,b)=>a.quote===b.quote&&a.kind===b.kind
@@ -28,7 +29,7 @@ export function legacyState(raw){
   const last=raw?.sessions?.filter(s=>s.phase==='done').at(-1)
   if(!last)return clean()
   const cards=pack((last.current||last.cards||[]).filter(c=>c.status==='confirmed'||c.status==='correction'))
-  return {cards,returning:true,question:null}
+  return {...clean(),cards,returning:true}
 }
 function renumber(cards){
   return cards.map((c,i)=>({...c,id:(i<5?'A':'B')+(1+i%5)}))
@@ -65,21 +66,42 @@ export function evidenceFor(cards){
   })
 }
 export function continuity({store,legacyKey,request,warn=()=>{}}){
-  let state=clean(),generation=0,sequence=0,queue=Promise.resolve(),controller=new AbortController()
+  let stamp=null,state=clean(),generation=0,sequence=0,queue=Promise.resolve(),controller=new AbortController()
   try{
-    const saved=JSON.parse(store.getItem(memoryKey)||'null')
+    stamp=store.getItem(memoryKey)??null
+    const saved=JSON.parse(stamp||'null')
     if(saved){
-      state={cards:pack(saved.cards),returning:!!saved.returning,question:saved.question}
+      const book=saved.book||newBook()
+      validateHypotheses(book.active)
+      if(!Number.isSafeInteger(book.next)||!Array.isArray(book.log))throw Error('book')
+      state={cards:pack(saved.cards),returning:!!saved.returning,question:saved.question,book,pending:!!saved.pending}
     }else state=legacyState(JSON.parse(store.getItem(legacyKey)||'null'))
   }catch{warn('Erinnerungen sind in diesem Tab gerade nicht verfügbar.')}
   function save(){
-    try{store.setItem(memoryKey,JSON.stringify(state))}
-    catch{warn('Erinnerungen bleiben nur bis zum Neuladen verfügbar.')}
+    try{
+      // Do not resurrect an erased record or overwrite another tab's changes.
+      if((store.getItem(memoryKey)??null)!==stamp){reload();return false}
+      const updated=JSON.stringify(state)
+      store.setItem(memoryKey,updated)
+      stamp=updated
+      return true
+    }
+    catch{warn('Erinnerungen bleiben nur bis zum Neuladen verfügbar.');return true}
+  }
+  function reload(){
+    generation++;sequence++
+    controller.abort();controller=new AbortController()
+    state=clean();queue=Promise.resolve()
+    try{
+      stamp=store.getItem(memoryKey)??null
+      const next=JSON.parse(stamp||'null')
+      if(next){validateHypotheses(next.book.active);state={...next,cards:pack(next.cards)}}
+    }catch{warn('Bitte lade die Seite neu.')}
   }
   function context(){
     const {cards,question,returning}=state
     const prepared=question?.refs?.every(id=>cards.some(c=>c.id===id))?question:null
-    return {cards,returning,prepared}
+    return {cards,returning,prepared,hypotheses:state.pending?[]:state.book?.active||[]}
   }
   // One local transcript, separate from the model's memory packet. A pause
   // is an observation with unknown cause. Never turn it into a profile claim.
@@ -93,6 +115,7 @@ export function continuity({store,legacyKey,request,warn=()=>{}}){
     generation++;sequence++
     controller.abort();controller=new AbortController()
     state=clean();queue=Promise.resolve()
+    stamp=null
     for(const k of [timingKey,memoryKey,'xenoxy.mira.v1','xenoxy.call.v4']){
       try{store.removeItem(k)}catch{warn('Löschen im Browser fehlgeschlagen.')}
     }
@@ -103,7 +126,8 @@ export function continuity({store,legacyKey,request,warn=()=>{}}){
   function finish(call){
     if(!call.words.length)return queue
     const token=generation,index=++sequence,signal=controller.signal
-    state.returning=true;state.question=null;save()
+    state.returning=true;state.question=null;state.pending=true
+    if(!save())return queue
     // A rapid second call may end before the first extractor returns. Apply
     // turns serially so the later correction always sees the earlier record.
     const run=async()=>{
@@ -116,23 +140,26 @@ export function continuity({store,legacyKey,request,warn=()=>{}}){
       const notes=await request('notes',{afterCall:true,id,cards:prior,words,replies},signal)
       if(token!==generation)return
       const cards=mergeQuotes(session,notes)
-      state.cards=cards;save()
-      const items=evidenceFor(cards),input=inquiryInput(id,items)
-      if(!input||sequence!==index)return
-      const result=await request('inquiry',{id,items,automatic:true,consent:true},signal)
-      if(token!==generation||sequence!==index)return
+      const callId=crypto.randomUUID()
+      const valid=normalize(session,notes).notes
+      state.book=withdraw(state.book||newBook(),session,valid,callId)
+      state.cards=cards
+      if(!save())return
+      const previous=state.book.active
+      const items=evidenceFor(cards),input=inquiryInput(id,items,previous)
+      const result=await request('inquiry',{id,items,previous,automatic:true,consent:true},signal)
+      if(token!==generation)return
       if(!/^gpt-5\.4-mini(?:-\d{4}-\d\d-\d\d)?$/.test(result.model))throw Error('model')
       const answer=inquiryResult(input,result)
-      // No hypothesis, alternative or explanation is stored or given to Mira.
-      if(answer.question){
-        state.question={question:answer.question,refs:answer.refs,automatic:true}
-        save()
-      }
+      state.book=applyReview(state.book,input,answer,callId,session.date)
+      state.pending=sequence!==index
+      if(!state.pending&&answer.question)state.question={question:answer.question,refs:answer.refs,automatic:true}
+      save()
     }
     queue=queue.then(run).catch(()=>{
       if(token===generation&&sequence===index)warn('Mira kann beim nächsten Mal vielleicht nicht an alles anknüpfen.')
     })
     return queue
   }
-  return {context,finish,erase,consume,saveTiming}
+  return {context,finish,erase,consume,saveTiming,reload}
 }

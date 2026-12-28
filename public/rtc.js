@@ -59,7 +59,7 @@ export class RTCTrial {
         this.up=port(data=>{if(dc.readyState==='open')dc.send(data)},()=>this.stop())
         this.client=port(data=>this.event(JSON.parse(data)),()=>this.stop())
         const context=options.context?.()||options
-        bridge(this.client,this.up,'',{direct:true,rtc:true,study:true,cards:context.cards,prepared:context.prepared,returning:context.returning})
+        bridge(this.client,this.up,'',{direct:true,rtc:true,study:true,cards:context.cards,prepared:context.prepared,hypotheses:context.hypotheses,returning:context.returning})
       }
       this.update({status:'Verbindung mit OpenAI …',mic:true})
       const offer=await pc.createOffer()

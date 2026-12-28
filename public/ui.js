@@ -3,7 +3,7 @@ import {RTCTrial} from './rtc.js'
 import {VoiceTrial} from './live.js'
 import {animateOrb} from './orb.js'
 import {sessionFor,logEvents} from './protocol.js'
-import {continuity} from './continuity.js'
+import {continuity,memoryKey,timingKey} from './continuity.js'
 
 const $=id=>document.getElementById(id)
 const on=(id,fn)=>$(id).onclick=fn
@@ -20,10 +20,20 @@ async function rpc(path,data,signal){
   if(!res.ok)throw Error('offline')
   return res.json()
 }
+// Only the bounded record and its revision log survive closing the tab.
+// Keep the full timed transcript separate, in session storage.
 const storage={
-  getItem:key=>sessionStorage.getItem(key),
-  setItem:(key,value)=>sessionStorage.setItem(key,value),
-  removeItem:key=>sessionStorage.removeItem(key)
+  getItem:key=>key===memoryKey?(localStorage.getItem(key)??sessionStorage.getItem(key)):sessionStorage.getItem(key),
+  setItem:(key,value)=>{
+    if(key===memoryKey){
+      localStorage.setItem(key,value)
+      sessionStorage.removeItem(key)
+    }else sessionStorage.setItem(key,value)
+  },
+  removeItem:key=>{
+    if(key===memoryKey)localStorage.removeItem(key)
+    sessionStorage.removeItem(key)
+  }
 }
 function warn(text){
   if($('network'))$('network').textContent=text
@@ -31,6 +41,15 @@ function warn(text){
 }
 const memory=continuity({store:storage,request:rpc,warn,
   legacyKey:new URL(location.href).searchParams.get('mira')==='1'?'xenoxy.mira.v1':'xenoxy.call.v4'})
+window.addEventListener('storage',e=>{
+  if(e.storageArea!==localStorage||e.key!==memoryKey&&e.key!==null)return
+  sessionStorage.removeItem(memoryKey)
+  memory.reload()
+  if(!e.newValue){
+    sessionStorage.removeItem(timingKey)
+    if(trial){trial.finish=()=>{trial=null;busy=false;home()};trial.stop()}
+  }
+})
 
 const symbols={
   mic:'<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 10v1.5a7 7 0 0 0 14 0V10m-7 9v3"/>',
@@ -50,24 +69,24 @@ function home(message=''){
     '<div class="center">'+orb+'<h1>Mira</h1></div>'+
     '<div class="under"><button id="start" type="button" disabled>'+icon('voice')+'<span>Mit Mira sprechen</span></button>'+
     '<p role="status" id="network"></p>'+
-    '<p class="small">OpenAI verarbeitet Sprache und Text für Gespräch und Folgefragen. Das letzte Transkript mit geschätzten Wortzeiten bleibt im Tab. Es fallen API-Kosten an.</p></div></section>'+
+    '<p class="small">OpenAI verarbeitet Sprache, Aussagen und vorläufige Hypothesen. Erinnerungen und Hypothesen bleiben auf diesem Gerät. Es fallen API-Kosten an.</p></div></section>'+
     '<dialog id="about" aria-labelledby="aboutTitle">'+circle('dismiss','close','Schließen')+
     '<h2 id="aboutTitle">Datenschutz und Kosten</h2>'+
     '<p>Mira ist eine KI. Tippe auf die Kugel, wenn sie nur zuhören soll. Das Mikrofonsymbol schaltet dich stumm. Mit × legst du auf.</p>'+
     '<p>OpenAI verarbeitet deine Stimme, das Transkript und frühere Aussagen. Nach dem Auflegen bereitet die KI eine mögliche Folgefrage vor. Falls Mira sich irrt, korrigiere sie im Gespräch.</p>'+
     '<p>Xenoxy speichert kein Audio. Das letzte WebRTC-Transkript mit geschätzten Wortzeiten und Pausen bleibt in diesem Tab. Die Zeitangaben werden nicht an die KI weitergegeben.</p>'+
-    '<p>Bis zu zehn Textausschnitte und eine Frage bleiben im Tab. Dein Browser kann ihn wiederherstellen. OpenAI kann Daten protokollieren.</p>'+
-    '<p>Der Anruf endet bei geschätzten 0,25 USD oder nach zwei Minuten Stille. Die Nachbereitung kostet bei kurzen Gesprächen geschätzt unter 0,03 USD extra. Tatsächliche Kosten können abweichen.</p>'+
+    '<p>Dieser Browser speichert bis zu zehn aktuelle Aussagen, eine Frage und den Verlauf der Hypothesen mit Belegen bis zum Löschen. OpenAI prüft aktive Vermutungen nach Gesprächen. Mira kann sie abrufen. Auf einem gemeinsam genutzten Gerät können andere Personen im selben Browserprofil darauf zugreifen. OpenAI kann Daten protokollieren.</p>'+
+    '<p>Der Anruf endet bei geschätzten 0,25 USD oder nach zwei Minuten Stille. Die Nachbereitung wird separat nach Textmenge abgerechnet. Tatsächliche Kosten können abweichen.</p>'+
     '<button id="erase" class="erase">Transkript und Erinnerungen löschen</button></dialog>')
   $('network').textContent=message||pendingWarning
   pendingWarning=''
   on('info',()=>$('about').showModal())
   on('dismiss',()=>$('about').close())
   on('erase',()=>{
-    if(!confirm('Alle Erinnerungen und früheren Gespräche in diesem Tab löschen?'))return
+    if(!confirm('Erinnerungen, Hypothesenverlauf und das letzte Transkript in diesem Browser löschen?'))return
     memory.erase()
     $('about').close()
-    warn('Erinnerungen in diesem Tab gelöscht.')
+    warn('Erinnerungen und Hypothesen gelöscht.')
   })
   on('start',begin)
   updateButton()
@@ -84,6 +103,7 @@ async function connect(){
     try{
       const data=await rpc('online',{},AbortSignal.timeout(7000))
       online=!!(data.ms>0&&data.direct)
+      if(online&&data.reviewReady===false)warn('Mira ist erreichbar. Die Nachbereitung ist gerade offline.')
     }catch{online=false}
     refresh=null
     if(!online)warn('Mira ist gerade nicht erreichbar. Prüfe, ob der Mac online ist.')

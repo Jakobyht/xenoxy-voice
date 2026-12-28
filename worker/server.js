@@ -159,7 +159,8 @@ export default {
       if(path==='/api/exchange')return await exchange(m,user,env)
       if(path==='/api/online'){
         const mac=await available(env.DB)
-        return json({continuous:!!mac?.continuous,direct:mac?.direct===true,ms:mac?Math.max(0,mac.until-Date.now()):0})
+        const reviewer=env.XENOXY_REVIEW_LINK?await available(env.DB,true):mac
+        return json({reviewReady:!!reviewer,continuous:!!mac?.continuous,direct:mac?.direct===true,ms:mac?Math.max(0,mac.until-Date.now()):0})
       }
       if(path==='/api/inquiry'){
         const {ticket,...request}=m
@@ -168,18 +169,18 @@ export default {
           // Automatic review admits literal speech only. Never pass an inferred
           // summary as a user-confirmed statement to the paired reasoning job.
           check(request.consent===true&&request.afterReview===undefined)
-          check(inquiryInput(request.id,request.items)&&request.items.every(c=>c.text===c.quote))
+          check(inquiryInput(request.id,request.items,request.previous)&&request.items.every(c=>c.text===c.quote))
           delete request.automatic
           request.afterReview=true
         }
         authorizedInquiry(request)
-        const mac=await available(env.DB)
+        const mac=await available(env.DB,!!env.XENOXY_REVIEW_LINK)
         if(!mac?.direct)return json({error:'offline'},503)
         return await forward(env,'inquiry',request,mac)
       }
       if(m.ticket==='device' && ['/api/turn','/api/notes'].includes(path)){
         check(body.length<1320000)
-        const mac=await available(env.DB)
+        const mac=await available(env.DB,!!env.XENOXY_REVIEW_LINK&&path==='/api/notes')
         if(!mac)return json({error:'offline'},503)
         const {ticket,...request}=m
         return await forward(env,path.slice(5),request,mac)
