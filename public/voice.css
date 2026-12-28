@@ -63,15 +63,23 @@ body.voice header,body.voice footer {display:none}
 .globe[role=button][aria-disabled=false] {cursor:pointer;touch-action:manipulation}
 .globe[aria-pressed=true] {outline:2px solid #6aa9eb;outline-offset:6px}
 .globe[aria-pressed=true] + #status {max-width:22rem;font-size:1.04rem;line-height:1.45}
-.inquiry {max-width:38rem;margin:auto;overflow-wrap:anywhere}
-.inquiry h1 {font-size:clamp(2rem,6vw,2.85rem);line-height:1.13}
-.inquiry h3 {font-size:1rem;margin:1.1rem 0 .25rem}
-.inquiry label {display:block;font-weight:550;margin-bottom:.6rem}
-.inquiry textarea {font-size:1.1rem;line-height:1.38;background:#f4f8ff;border:1px solid #c8d9f6;min-height:7.5rem;padding:1rem;color:#153a70;border-radius:1rem}
-.inquiry article,.consent {padding:1.15rem;border:1px solid var(--faint);border-radius:1.15rem;margin:1rem 0}
-.inquiry article p {margin:.3rem 0 0;text-wrap:pretty}
-.inquiry button,.consent button,#confirmNotes,#directReview {display:block;width:100%;line-height:1.35}
-.inquiry .danger {border:none;color:#944335;font-size:.95rem}
-.consent {background:#f5f8fe}
-.consent label {margin-top:0}
-.consent p {margin-bottom:0}
+
+.home .center {padding-bottom:0}
+.home .center h1 {font-size:1.55rem;font-weight:550;letter-spacing:-.04em;margin-top:1.9rem}
+.home .under {min-height:0;padding:1rem 0 max(1.25rem,3dvh);width:100%}
+.home .small {max-width:23rem;line-height:1.45;color:#666b75;margin:1.2rem auto 0}
+#network {max-width:25rem;margin:1rem auto 0;color:#525d70;font-size:.94rem}
+.room #start:disabled {background:#585d65;opacity:1}
+.voice dialog .erase {font-size:.94rem;color:#933327}
+#about p {font-size:.97rem}
+#dismiss {display:grid;float:right;place-items:center;width:40px;height:40px;min-height:40px;background:#f2f4f7;border:0;padding:0;margin:0 0 .45rem .7rem}
+#dismiss svg {width:22px;height:22px}
+#about h2 {margin-top:.45rem}
+#about p {clear:both}
+.room .top .wordmark {letter-spacing:-.03em}
+@media (max-height:580px) {
+  .home .under {padding:.4rem 0}
+  .home .center h1 {margin-top:.65rem}
+  .home .small {margin-top:.6rem;font-size:.8rem}
+  .room #start {min-height:48px}
+}

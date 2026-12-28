@@ -29,7 +29,7 @@ export class RTCTrial {
   async start(_,options){
     try{
       this.abort=new AbortController()
-      this.timer=setTimeout(()=>this.stop('Verbindungsaufbau zu langsam. Versuche die alternative Verbindung.'),32000)
+      this.timer=setTimeout(()=>this.stop('Verbindungsaufbau zu langsam. Bitte versuche es noch einmal.'),49000)
       const stream=await this.mic()
       if(!stream)return this.stop('Verbindung abgebrochen.')
       const pc=this.pc=new RTCPeerConnection()
@@ -52,7 +52,8 @@ export class RTCTrial {
         if(this.stopped)return
         this.up=port(data=>{if(dc.readyState==='open')dc.send(data)},()=>this.stop())
         this.client=port(data=>this.event(JSON.parse(data)),()=>this.stop())
-        bridge(this.client,this.up,'',{direct:true,rtc:true,study:true,cards:options.cards,prepared:options.prepared})
+        const context=options.context?.()||options
+        bridge(this.client,this.up,'',{direct:true,rtc:true,study:true,cards:context.cards,prepared:context.prepared,returning:context.returning})
       }
       this.update({status:'Verbindung mit OpenAI …',mic:true})
       const offer=await pc.createOffer()
@@ -68,7 +69,7 @@ export class RTCTrial {
       }
       const {sdp}=await response.json()
       if(!this.stopped)await pc.setRemoteDescription({type:'answer',sdp})
-    }catch{this.stop('Direktverbindung fehlgeschlagen. Prüfe das Mikrofon oder nutze die alternative Verbindung.')}
+    }catch{this.stop('Die Verbindung ist fehlgeschlagen. Bitte prüfe die Mikrofonfreigabe und versuche es erneut.')}
   }
   event(e){
     if(this.stopped)return
@@ -86,11 +87,6 @@ export class RTCTrial {
             if(row.type===source&&row.kind==='audio')this.level=row.audioLevel||0
         }catch{}finally{this.measuring=false}
       },110)
-      this.timer=setInterval(()=>{
-        const remaining=Math.max(0,Math.ceil((e.deadline-Date.now())/1000))
-        if(!remaining)this.stop()
-        else this.update({remaining})
-      },250)
       return this.update({status:'Listening',ready:true})
     }
     if(e.type==='paused')return this.pause(true)

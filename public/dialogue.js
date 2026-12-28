@@ -111,7 +111,7 @@ export function hasRelevantSource(cards,text){
   const cue=words(text)
   const matches=[]
   for(const card of cards){
-    if(!['confirmed','correction'].includes(card.status)||['name','style','open','motive'].includes(card.kind))continue
+    if(!['source','confirmed','correction'].includes(card.status)||['name','style','open','motive'].includes(card.kind))continue
     const overlap=[...words(card.quote)].filter(w=>cue.has(w)&&w.length<=80)
     if(overlap.length)matches.push({kind:card.kind,topic:overlap.sort((a,b)=>b.length-a.length)[0],score:overlap.length})
   }

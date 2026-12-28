@@ -15,7 +15,7 @@ const report=result=>fetch('/report',{method:'POST',body:JSON.stringify(result)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 window.addEventListener('error',e=>report({error:e.message}))
 window.addEventListener('unhandledrejection',e=>report({error:e.reason.message}))
-const wait=async check=>{for(let i=0;i<240;i++){if(check())return;await sleep(50)}throw Error('timeout '+check+' '+document.getElementById('error').textContent)}
+const wait=async check=>{for(let i=0;i<240;i++){if(check())return;await sleep(50)}throw Error('timeout '+check+' '+document.getElementById('network')?.textContent)}
 let peer,dc,inbound=0,outbound=0
 const orig=window.fetch
 window.fetch=async (url,options)=>{
@@ -45,7 +45,7 @@ window.fetch=async (url,options)=>{
  await wait(()=>peer.iceGatheringState==='complete')
  return Response.json({sdp:peer.localDescription.sdp})
 }
-await wait(()=>document.getElementById('start'))
+await wait(()=>document.getElementById('start')?.disabled===false)
 document.getElementById('start').click()
 await wait(()=>document.getElementById('spoken')?.textContent==='Fiktive Frage?')
 await sleep(1800)
@@ -58,12 +58,29 @@ document.getElementById('pause').click()
 const paused=document.getElementById('mic').textContent
 document.getElementById('pause').click()
 await wait(()=>document.getElementById('mic').textContent.includes('an'))
+const send=(type,arg={})=>dc.send(JSON.stringify({type,...arg}))
+send('input_audio_buffer.speech_started')
+send('input_audio_buffer.speech_stopped')
+send('input_audio_buffer.committed',{item_id:'u1'})
+send('conversation.item.input_audio_transcription.completed',{item_id:'u1',transcript:'Ich war am See.'})
+await wait(()=>document.getElementById('heard')?.textContent==='Ich war am See.')
 document.getElementById('stop').click()
+await wait(()=>JSON.parse(sessionStorage.getItem('xenoxy.voice.v2')||'{}').question?.automatic)
+if(document.body.innerText.includes('Was sollte bleiben')||document.getElementById('start').disabled)throw Error('voice screen')
 await report({inbound,outbound,playing,paused,stopped:!document.querySelector('audio'),clean:!!document.getElementById('start')})
 `
 let proc,timer
 const server=http.createServer(async(req,res)=>{
  let body=''; for await (const chunk of req)body+=chunk
+ if(req.url==='/api/notes'){
+   const word=JSON.parse(body).words[0]
+   return res.end(JSON.stringify({notes:[{source:word.id,quote:word.text,text:'Ein Ausflug',kind:'choice'}]}))
+ }
+ if(req.url==='/api/inquiry'){
+   const data=JSON.parse(body)
+   if(!data.automatic||data.items[0].quote!=='Ich war am See.')return res.writeHead(400).end()
+   return res.end(JSON.stringify({model:'gpt-5.4-mini',refs:['A1'],status:'question',question:'Was hat dir am See gefallen?'}))
+ }
  if(req.url==='/report'){
    const result=JSON.parse(body)
    res.end('ok');console.log(body.slice(0,350))

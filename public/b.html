@@ -4,38 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; img-src data:">
-    <title>Xenoxy · Zwei Gespräche</title>
+    <title>Xenoxy · Mira</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/practice.css" />
     <link rel="stylesheet" href="/voice.css" />
   </head>
-  <body>
-    <header>
-      <a class="brand" href="/">
-        <svg
-          width="32"
-          height="32"
-          viewBox="0 0 42 42"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          aria-hidden="true"
-        >
-          <ellipse id="petal" cx="21" cy="21" rx="8" ry="19" />
-          <use href="#petal" transform="rotate(45 21 21)" />
-          <use href="#petal" transform="rotate(90 21 21)" />
-          <use href="#petal" transform="rotate(135 21 21)" /></svg
-        >Xenoxy</a>
-      <div id="badge">Sprachversuch</div>
-    </header>
+  <body class="voice">
     <main id="stage" tabindex="-1"></main>
-    <div id="error" role="alert"></div>
-    <footer>
-      <p>Der Verlauf bleibt in diesem Tab bis zum Löschen oder Schließen. Dein Browser kann Tabs wiederherstellen. Exporte sind unverschlüsselt.</p>
-      <a href="/probe-a">Kostenlose Übung</a> · <a href="/">Übersicht</a>
-      <div id="account"></div>
-      <div id="files"></div>
-    </footer>
     <script type="module" src="/ui.js"></script>
   </body>
 </html>

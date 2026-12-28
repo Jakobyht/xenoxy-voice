@@ -164,6 +164,14 @@ export default {
       if(path==='/api/inquiry'){
         const {ticket,...request}=m
         check(ticket==='device')
+        if(request.automatic===true){
+          // Automatic review admits literal speech only. Never pass an inferred
+          // summary as a user-confirmed statement to the paired reasoning job.
+          check(request.consent===true&&request.afterReview===undefined)
+          check(inquiryInput(request.id,request.items)&&request.items.every(c=>c.text===c.quote))
+          delete request.automatic
+          request.afterReview=true
+        }
         authorizedInquiry(request)
         const mac=await available(env.DB)
         if(!mac?.direct)return json({error:'offline'},503)
